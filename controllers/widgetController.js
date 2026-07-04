@@ -184,13 +184,14 @@ exports.leaderboard = async (req, res) => {
         donors,
         settings: {
           leaderboardLimit: setting?.leaderboardLimit || 10,
+          leaderboardTitle: setting?.leaderboardTitle || 'Leaderboard',
           leaderboardShowAmount: setting?.leaderboardShowAmount !== false
         }
       });
     }
 
     // Jika dibuka langsung di browser/OBS, kirim HTML
-    res.send(renderLeaderboardHTML(donors, user.username, setting?.leaderboardShowAmount !== false));
+    res.send(renderLeaderboardHTML(donors, user.username, setting?.leaderboardTitle, setting?.leaderboardShowAmount !== false));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Internal Server Error" });
