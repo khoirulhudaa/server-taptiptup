@@ -114,6 +114,7 @@ const overlaySettingSchema = new mongoose.Schema(
       label: String,
       emoji: String
     }],
+    leaderboardTitle: { type: String, default: 'Leaderboard Donatur' },
     publicSoundDefault: String, 
     progressBarColor: { type: String, default: '#39ff14' },
 

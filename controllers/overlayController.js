@@ -70,7 +70,7 @@ exports.updateSettings = async (req, res) => {
       'overlayPosition', 'activeSlot', 'progressBarColor', 'donationItems',       
       'donationItemsEnabled', 'donationItemsMode', 
       'songRequestEnabled', 'songRequestMinAmount', 'songRequestVolume',
-      'songBgColor', 'songTextColor',
+      'songBgColor', 'songTextColor', 'leaderboardTitle',
 
       // Field Durasi
       'baseDuration', 'extraPerAmount', 'extraDuration', 'durationTiers',
