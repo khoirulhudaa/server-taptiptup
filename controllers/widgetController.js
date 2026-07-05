@@ -155,14 +155,63 @@ exports.milestones = async (req, res) => {
 };
 
 // ─── LEADERBOARD WIDGET ───────────────────────────────────────────────────────
+// exports.leaderboard = async (req, res) => {
+//   try {
+//     const { token } = req.params;
+//     const user = await getUserByToken(token) || await User.findOne({ username: token }).lean();
+//     if (!user) return res.status(404).send('Not found');
+
+//     const setting = await OverlaySetting.findOne({ userId: user._id }).lean();
+    
+//     const donors = await Donation.aggregate([
+//       { $match: { userId: new mongoose.Types.ObjectId(user._id), status: 'PAID' } },
+//       { 
+//         $group: { 
+//           _id: { $toLower: '$donorName' }, 
+//           realName: { $first: '$donorName' },
+//           totalAmount: { $sum: '$amount' }, 
+//           count: { $sum: 1 } 
+//         } 
+//       },
+//       { $sort: { totalAmount: -1 } },
+//       { $limit: setting?.leaderboardLimit || 10 },
+//       { $project: { name: '$realName', totalAmount: 1, count: 1, _id: 0 } },
+//     ]);
+
+//     // CEK HEADER: Jika yang minta adalah React (Axios), kirim JSON
+//     if (req.headers.accept && req.headers.accept.includes('application/json')) {
+//       return res.json({
+//         donors,
+//         settings: {
+//           leaderboardLimit: setting?.leaderboardLimit || 10,
+//           leaderboardTitle: setting?.leaderboardTitle || 'Leaderboard',
+//           leaderboardShowAmount: setting?.leaderboardShowAmount !== false
+//         }
+//       });
+//     }
+
+//     // Jika dibuka langsung di browser/OBS, kirim HTML
+//     res.send(renderLeaderboardHTML(donors, user.username, setting?.leaderboardTitle, setting?.leaderboardShowAmount !== false));
+//   } catch (err) {
+//     console.error(err);
+//     res.status(500).json({ error: "Internal Server Error" });
+//   }
+// };
+
 exports.leaderboard = async (req, res) => {
   try {
     const { token } = req.params;
     const user = await getUserByToken(token) || await User.findOne({ username: token }).lean();
     if (!user) return res.status(404).send('Not found');
 
-    const setting = await OverlaySetting.findOne({ userId: user._id }).lean();
-    
+    // Ambil slot A dulu untuk tau activeSlot
+    const settingA = await OverlaySetting.findOne({ userId: user._id, slot: 'A' }).lean();
+    const activeSlot = settingA?.activeSlot || 'A';
+
+    const setting = activeSlot === 'A'
+      ? settingA
+      : await OverlaySetting.findOne({ userId: user._id, slot: activeSlot }).lean();
+
     const donors = await Donation.aggregate([
       { $match: { userId: new mongoose.Types.ObjectId(user._id), status: 'PAID' } },
       { 
@@ -178,7 +227,6 @@ exports.leaderboard = async (req, res) => {
       { $project: { name: '$realName', totalAmount: 1, count: 1, _id: 0 } },
     ]);
 
-    // CEK HEADER: Jika yang minta adalah React (Axios), kirim JSON
     if (req.headers.accept && req.headers.accept.includes('application/json')) {
       return res.json({
         donors,
@@ -190,7 +238,6 @@ exports.leaderboard = async (req, res) => {
       });
     }
 
-    // Jika dibuka langsung di browser/OBS, kirim HTML
     res.send(renderLeaderboardHTML(donors, user.username, setting?.leaderboardTitle, setting?.leaderboardShowAmount !== false));
   } catch (err) {
     console.error(err);
