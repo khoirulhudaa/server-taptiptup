@@ -157,9 +157,11 @@ app.use('/api/test-alert',   testAlertRoutes);
 const PORT = process.env.PORT || 5101;
 // ==================== START SERVER ====================
 connectDB().then(async () => {
-  server.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+  if (process.env.VERCEL !== '1') {
+    server.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT}`);
   });
+  }
 
   initTelegram();
   console.log('[Server] 🔄 WhatsApp bot dimulai...');
