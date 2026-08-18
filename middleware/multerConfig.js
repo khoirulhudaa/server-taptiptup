@@ -5,9 +5,14 @@ const fs = require('fs');
 
 // ✅ PASTIKAN FOLDER ADA
 const uploadsDir = path.join(__dirname, '..', 'public', 'uploads', 'audio');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  console.log('✅ Created public/uploads/audio/');
+
+try {
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    console.log('✅ Created public/uploads/audio/');
+  }
+} catch (err) {
+  console.warn('⚠️ Gagal bikin folder upload (kemungkinan filesystem read-only, misal di Vercel):', err.message);
 }
 
 const storage = multer.diskStorage({
