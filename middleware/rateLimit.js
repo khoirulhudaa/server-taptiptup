@@ -70,6 +70,7 @@ const createRateLimit = (options = {}) => {
 const rateLimitAuth = createRateLimit({
   windowMs: 60 * 1000,
   maxRequests: 30,
+  default: false,
   message: 'Terlalu banyak permintaan. Coba lagi dalam 1 menit.',
   useEmail: true
 });
@@ -78,6 +79,7 @@ const rateLimitAuth = createRateLimit({
 const rateLimitPublic = createRateLimit({
   windowMs: 60 * 1000,
   maxRequests: 20,   // Lebih rendah karena untuk public
+  default: false,
   message: 'Terlalu banyak permintaan. Coba lagi dalam 1 menit.',
   useEmail: false
 });
@@ -86,6 +88,7 @@ const rateLimitPublic = createRateLimit({
 const rateLimitUpload = createRateLimit({
   windowMs: 60 * 1000,
   maxRequests: 3,   // Sangat ketat untuk upload
+  default: false,
   message: 'Terlalu banyak upload. Coba lagi dalam 1 menit.',
   useEmail: false
 });
@@ -103,6 +106,7 @@ setInterval(() => {
 const rateLimitDonation = createRateLimit({
   windowMs: 60 * 1000,
   maxRequests: 8,
+  default: false,
   message: 'Terlalu banyak permintaan donasi.',
   useEmail: false
 });
@@ -110,6 +114,7 @@ const rateLimitDonation = createRateLimit({
 const rateLimitWithdrawal = createRateLimit({
   windowMs: 60 * 1000,      // 1 menit
   maxRequests: 5,           // Hanya 5x request withdraw per menit
+  default: false,
   message: 'Terlalu banyak permintaan penarikan. Coba lagi dalam 1 menit.',
   useEmail: true            // Pakai IP + Email karena butuh login
 });
