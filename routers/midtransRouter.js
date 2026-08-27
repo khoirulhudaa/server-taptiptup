@@ -13,13 +13,41 @@
   const multer = require('multer');
   const path = require('path');
   const fs = require('fs');
+  const os = require('os');
   const { rateLimitDonation, rateLimitAuth, rateLimitWithdrawal } = require('../middleware/rateLimit');
   const { isSoundCloudUrl, resolveSoundCloudTrack } = require('../utils/soundcloud');
   const axios = require('axios');
 
-  // Folder temp upload
-  const TEMP_DIR = path.join(__dirname, '../temp-uploads');
-  if (!fs.existsSync(TEMP_DIR)) fs.mkdirSync(TEMP_DIR, { recursive: true });
+  // // Folder temp upload
+  // const TEMP_DIR = path.join(__dirname, '../temp-uploads');
+  // if (!fs.existsSync(TEMP_DIR)) fs.mkdirSync(TEMP_DIR, { recursive: true });
+
+  // const storage = multer.diskStorage({
+  //   destination: (req, file, cb) => cb(null, TEMP_DIR),
+  //   filename: (req, file, cb) => {
+  //     const ext = path.extname(file.originalname).toLowerCase();
+  //     cb(null, `temp-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+  //   },
+  // });
+
+  // const upload = multer({
+  //   storage,
+  //   limits: { fileSize: 5 * 1024 * 1024 }, // max 5MB
+  //   fileFilter: (req, file, cb) => {
+  //     const allowed = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+  //     const ext = path.extname(file.originalname).toLowerCase();
+  //     if (!allowed.includes(ext)) {
+  //       return cb(new Error('Hanya gambar yang diizinkan (jpg, png, gif, webp)'));
+  //     }
+  //     cb(null, true);
+  //   },
+  // });
+
+  // Gunakan folder /tmp sistem operasi
+  const TEMP_DIR = path.join(os.tmpdir(), 'temp-uploads');
+  if (!fs.existsSync(TEMP_DIR)) {
+    fs.mkdirSync(TEMP_DIR, { recursive: true });
+  }
 
   const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, TEMP_DIR),
@@ -40,7 +68,7 @@
       }
       cb(null, true);
     },
-  });
+  })
 
   // ─── Donasi ───────────────────────────────────────────────────────────────────
   router.post('/create-invoice', midtransCtrl.createDonation);
