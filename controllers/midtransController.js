@@ -12,6 +12,8 @@ const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
 require('dotenv').config();
 const rateLimit = require('express-rate-limit');
+const Ably = require('ably');
+const ably = new Ably.Rest(process.env.ABLY_API_KEY);
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -256,32 +258,227 @@ exports.createDonation = async (req, res) => {
   }
 };
 
-exports.handleWebhook = async (req, res) => {
+// exports.handleWebhook = async (req, res) => {
+//     console.log('\n========== [WEBHOOK MIDTRANS MASUK] ==========');
+
+//     const { order_id, status_code, gross_amount, signature_key, transaction_status, fraud_status } = req.body;
+
+//     const isValid = verifyMidtransSignature(order_id, status_code, gross_amount, signature_key);
+//     if (!isValid) {
+//       console.warn('[Webhook] Signature tidak valid');
+//       return res.status(401).json({ message: 'Unauthorized' });
+//     }
+
+//     const isSuccess = transaction_status === 'settlement' ||
+//                      (transaction_status === 'capture' && fraud_status === 'accept');
+
+//     if (isSuccess) {
+//       const session = await mongoose.startSession();
+//       session.startTransaction();
+//       let committed = false;
+
+//       try {
+//         const dataDonasi = await Donation.findOneAndUpdate(
+//           { externalId: order_id, status: 'PENDING' },
+//           { $set: { status: 'PAID' } },
+//           { new: true, session }
+//         ).populate('userId');
+
+//         if (!dataDonasi) {
+//           console.log(`[Webhook] Duplikat/tidak ditemukan: ${order_id} — skip`);
+//           await session.commitTransaction();
+//           committed = true;
+//           session.endSession();
+//           return res.status(200).json({ message: 'OK' });
+//         }
+
+//         const streamer = dataDonasi.userId;
+//         if (!streamer) {
+//           console.warn('[Webhook] Streamer tidak ditemukan');
+//           await session.commitTransaction();
+//           committed = true;
+//           session.endSession();
+//           return res.status(200).json({ message: 'OK' });
+//         }
+
+//         const nominalInput    = parseFloat(dataDonasi.amount);
+//         const streamerReceive = parseFloat(dataDonasi.streamerReceive || dataDonasi.amount);
+
+//         console.log(`[FEE WEBHOOK] Nominal Input: Rp${nominalInput} | Streamer Terima: Rp${streamerReceive}`);
+
+//         const availableAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+
+//         const milestones = ['10k', '50k', '100k', '500k', '1jt'];
+//         const milestoneUpdates = {};
+//         for (const milestone of milestones) {
+//           const milestoneAmount = parseInt(milestone.replace('k', '000').replace('jt', '000000'));
+//           if (nominalInput >= milestoneAmount) {
+//             milestoneUpdates[`donationMilestones.${milestone}`] = true;
+//           }
+//         }
+
+//         await Donation.findByIdAndUpdate(
+//           dataDonasi._id,
+//           { $set: { availableAt, isAvailable: false, streamerReceive } },
+//           { session }
+//         );
+
+//         await User.findByIdAndUpdate(
+//           streamer._id,
+//           {
+//             $inc: { walletBalance: streamerReceive, totalDonations: nominalInput, totalDonationCount: 1 },
+//             $set: milestoneUpdates,
+//           },
+//           { session }
+//         );
+
+//         console.log(`[Webhook] Wallet @${streamer.username} +Rp${streamerReceive}`);
+
+//         await session.commitTransaction();
+//         committed = true;
+//         session.endSession();
+
+        
+//         const io = req.app.get('socketio');
+//         if (io && streamer?.overlayToken) {
+//           const overlaySetting = await OverlaySetting.findOne({ userId: streamer._id });
+//           const soundUrl = overlaySetting?.getSoundForAmount
+//             ? overlaySetting.getSoundForAmount(nominalInput)
+//             : (overlaySetting?.soundUrl || null);
+
+//           const basePayload = {
+//             donorName:    dataDonasi.donorName,
+//             amount:       nominalInput,
+//             message:      dataDonasi.message || '',
+//             receivedAt:   new Date().toISOString(),
+//             soundUrl:     dataDonasi.soundUrl || soundUrl,
+//             donationItem: dataDonasi.donationItem || null,
+//             donorGifChoice: dataDonasi.donorGifChoice || null,  
+//           };
+
+//           const displayDuration = getDisplayDuration(nominalInput, overlaySetting);
+
+          
+//           if (dataDonasi.songData?.videoId) {
+            
+//             const songDuration = (dataDonasi.songData.duration || 180) * 1000; 
+//             const payload = {
+//               ...basePayload,
+//               songData: dataDonasi.songData,
+//               isSongRequest: true,
+//             };
+//             donationQueue.enqueue(streamer.overlayToken, payload, io, songDuration);
+//           }
+          
+//           else if (dataDonasi.voiceUrl && !dataDonasi.mediaUrl) {
+            
+            
+            
+            
+//             const payload = { ...basePayload, voiceUrl: dataDonasi.voiceUrl };
+//             donationQueue.enqueue(streamer.overlayToken, payload, io, displayDuration);
+//           } 
+          
+//           else if (dataDonasi.mediaUrl && dataDonasi.isMediaShare) {
+//             const mediaPayload = {
+//               ...basePayload,
+//               mediaUrl: dataDonasi.mediaUrl,
+//               mediaType: dataDonasi.mediaType || 'image',
+//               startTime: dataDonasi.startTime || 0,
+//               isMediaShare: true,
+//               videoBlocked: dataDonasi.videoBlocked || false,
+//               blockReason: dataDonasi.blockReason || null,
+//             };
+//             donationQueue.enqueue(streamer.overlayToken, mediaPayload, io, displayDuration);
+//           }
+          
+//           else {
+            
+//             donationQueue.enqueue(streamer.overlayToken, basePayload, io, displayDuration);
+//           }
+//         }
+
+        
+//         if (dataDonasi.pollVote?.pollId && dataDonasi.pollVote?.optionId) {
+//           try {
+//             const poll = await Poll.findOne({ _id: dataDonasi.pollVote.pollId, status: 'active' });
+//             if (poll) {
+//               const option = poll.options.id(dataDonasi.pollVote.optionId);
+//               if (option) {
+//                 option.votes += 1;
+//                 await poll.save();
+//                 const io = req.app.get('socketio');
+//                 if (io && streamer?.overlayToken) {
+//                   io.to(streamer.overlayToken).emit('poll-updated', poll);
+//                 }
+//               }
+//             }
+//           } catch (pollErr) {
+//             console.error('[Webhook] Poll vote error:', pollErr.message);
+//           }
+//         }
+
+//         try {
+//           const subathonResult = await subathonCtrl.handleDonationPaid(req, streamer._id, nominalInput);
+//           if (subathonResult) {
+//             const io = req.app.get('socketio');
+//             if (io && streamer?.overlayToken) {
+//               io.to(streamer.overlayToken).emit('subathon-updated', subathonResult.timer || subathonResult);
+//             }
+//           }
+//         } catch (subErr) {
+//           console.error('[Webhook] Subathon error:', subErr.message);
+//         }
+
+//       } catch (err) {
+//         if (!committed) {
+//           try { await session.abortTransaction(); } catch (e) {}
+//           session.endSession();
+//         }
+//         console.error('[Webhook] Error:', err);
+//         return res.status(500).json({ message: 'Internal Server Error' });
+//       }
+//     }
+
+//     if (transaction_status === 'expire') {
+//       await Donation.findOneAndUpdate(
+//         { externalId: order_id, status: 'PENDING' },
+//         { $set: { status: 'EXPIRED' } }
+//       );
+//       console.log(`[Webhook] Donasi ${order_id} => EXPIRED`);
+//     }
+
+//     console.log('========== [WEBHOOK SELESAI] ==========\n');
+//     return res.status(200).json({ message: 'OK' });
+// };
+
+
+  exports.handleWebhook = async (req, res) => {
     console.log('\n========== [WEBHOOK MIDTRANS MASUK] ==========');
-
+  
     const { order_id, status_code, gross_amount, signature_key, transaction_status, fraud_status } = req.body;
-
+  
     const isValid = verifyMidtransSignature(order_id, status_code, gross_amount, signature_key);
     if (!isValid) {
       console.warn('[Webhook] Signature tidak valid');
       return res.status(401).json({ message: 'Unauthorized' });
     }
-
+  
     const isSuccess = transaction_status === 'settlement' ||
-                     (transaction_status === 'capture' && fraud_status === 'accept');
-
+                    (transaction_status === 'capture' && fraud_status === 'accept');
+  
     if (isSuccess) {
       const session = await mongoose.startSession();
       session.startTransaction();
       let committed = false;
-
+  
       try {
         const dataDonasi = await Donation.findOneAndUpdate(
           { externalId: order_id, status: 'PENDING' },
           { $set: { status: 'PAID' } },
           { new: true, session }
         ).populate('userId');
-
+  
         if (!dataDonasi) {
           console.log(`[Webhook] Duplikat/tidak ditemukan: ${order_id} — skip`);
           await session.commitTransaction();
@@ -289,7 +486,7 @@ exports.handleWebhook = async (req, res) => {
           session.endSession();
           return res.status(200).json({ message: 'OK' });
         }
-
+  
         const streamer = dataDonasi.userId;
         if (!streamer) {
           console.warn('[Webhook] Streamer tidak ditemukan');
@@ -298,14 +495,14 @@ exports.handleWebhook = async (req, res) => {
           session.endSession();
           return res.status(200).json({ message: 'OK' });
         }
-
+  
         const nominalInput    = parseFloat(dataDonasi.amount);
         const streamerReceive = parseFloat(dataDonasi.streamerReceive || dataDonasi.amount);
-
+  
         console.log(`[FEE WEBHOOK] Nominal Input: Rp${nominalInput} | Streamer Terima: Rp${streamerReceive}`);
-
+  
         const availableAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-
+  
         const milestones = ['10k', '50k', '100k', '500k', '1jt'];
         const milestoneUpdates = {};
         for (const milestone of milestones) {
@@ -314,13 +511,13 @@ exports.handleWebhook = async (req, res) => {
             milestoneUpdates[`donationMilestones.${milestone}`] = true;
           }
         }
-
+  
         await Donation.findByIdAndUpdate(
           dataDonasi._id,
           { $set: { availableAt, isAvailable: false, streamerReceive } },
           { session }
         );
-
+  
         await User.findByIdAndUpdate(
           streamer._id,
           {
@@ -329,21 +526,20 @@ exports.handleWebhook = async (req, res) => {
           },
           { session }
         );
-
+  
         console.log(`[Webhook] Wallet @${streamer.username} +Rp${streamerReceive}`);
-
+  
         await session.commitTransaction();
         committed = true;
         session.endSession();
-
-        
-        const io = req.app.get('socketio');
-        if (io && streamer?.overlayToken) {
+  
+        // ==================== KIRIM NOTIFIKASI (dulu Socket.io, sekarang Ably) ====================
+        if (streamer?.overlayToken) {
           const overlaySetting = await OverlaySetting.findOne({ userId: streamer._id });
           const soundUrl = overlaySetting?.getSoundForAmount
             ? overlaySetting.getSoundForAmount(nominalInput)
             : (overlaySetting?.soundUrl || null);
-
+  
           const basePayload = {
             donorName:    dataDonasi.donorName,
             amount:       nominalInput,
@@ -351,34 +547,28 @@ exports.handleWebhook = async (req, res) => {
             receivedAt:   new Date().toISOString(),
             soundUrl:     dataDonasi.soundUrl || soundUrl,
             donationItem: dataDonasi.donationItem || null,
-            donorGifChoice: dataDonasi.donorGifChoice || null,  
+            donorGifChoice: dataDonasi.donorGifChoice || null,
           };
-
+  
           const displayDuration = getDisplayDuration(nominalInput, overlaySetting);
-
-          
+  
+          // donationQueue.enqueue sekarang otomatis menentukan channel & event yang tepat
+          // (new-donation / new-song-request / new-voice-donation / new-media-donation)
+          // berdasarkan isi payload — lihat _resolveTarget di donationQueue.js
           if (dataDonasi.songData?.videoId) {
-            
-            const songDuration = (dataDonasi.songData.duration || 180) * 1000; 
-            const payload = {
+            const songDuration = (dataDonasi.songData.duration || 180) * 1000;
+            await donationQueue.enqueue(streamer.overlayToken, {
               ...basePayload,
               songData: dataDonasi.songData,
               isSongRequest: true,
-            };
-            donationQueue.enqueue(streamer.overlayToken, payload, io, songDuration);
-          }
-          
-          else if (dataDonasi.voiceUrl && !dataDonasi.mediaUrl) {
-            
-            
-            
-            
-            const payload = { ...basePayload, voiceUrl: dataDonasi.voiceUrl };
-            donationQueue.enqueue(streamer.overlayToken, payload, io, displayDuration);
-          } 
-          
-          else if (dataDonasi.mediaUrl && dataDonasi.isMediaShare) {
-            const mediaPayload = {
+            }, songDuration);
+          } else if (dataDonasi.voiceUrl && !dataDonasi.mediaUrl) {
+            await donationQueue.enqueue(streamer.overlayToken, {
+              ...basePayload,
+              voiceUrl: dataDonasi.voiceUrl,
+            }, displayDuration);
+          } else if (dataDonasi.mediaUrl && dataDonasi.isMediaShare) {
+            await donationQueue.enqueue(streamer.overlayToken, {
               ...basePayload,
               mediaUrl: dataDonasi.mediaUrl,
               mediaType: dataDonasi.mediaType || 'image',
@@ -386,17 +576,13 @@ exports.handleWebhook = async (req, res) => {
               isMediaShare: true,
               videoBlocked: dataDonasi.videoBlocked || false,
               blockReason: dataDonasi.blockReason || null,
-            };
-            donationQueue.enqueue(streamer.overlayToken, mediaPayload, io, displayDuration);
-          }
-          
-          else {
-            
-            donationQueue.enqueue(streamer.overlayToken, basePayload, io, displayDuration);
+            }, displayDuration);
+          } else {
+            await donationQueue.enqueue(streamer.overlayToken, basePayload, displayDuration);
           }
         }
-
-        
+  
+        // ==================== POLL VOTE (dulu io.to(...).emit, sekarang Ably) ====================
         if (dataDonasi.pollVote?.pollId && dataDonasi.pollVote?.optionId) {
           try {
             const poll = await Poll.findOne({ _id: dataDonasi.pollVote.pollId, status: 'active' });
@@ -405,9 +591,10 @@ exports.handleWebhook = async (req, res) => {
               if (option) {
                 option.votes += 1;
                 await poll.save();
-                const io = req.app.get('socketio');
-                if (io && streamer?.overlayToken) {
-                  io.to(streamer.overlayToken).emit('poll-updated', poll);
+  
+                if (streamer?.overlayToken) {
+                  const channel = ably.channels.get(streamer.overlayToken);
+                  await channel.publish('poll-updated', poll);
                 }
               }
             }
@@ -415,19 +602,18 @@ exports.handleWebhook = async (req, res) => {
             console.error('[Webhook] Poll vote error:', pollErr.message);
           }
         }
-
+  
+        // ==================== SUBATHON (dulu io.to(...).emit, sekarang Ably) ====================
         try {
           const subathonResult = await subathonCtrl.handleDonationPaid(req, streamer._id, nominalInput);
-          if (subathonResult) {
-            const io = req.app.get('socketio');
-            if (io && streamer?.overlayToken) {
-              io.to(streamer.overlayToken).emit('subathon-updated', subathonResult.timer || subathonResult);
-            }
+          if (subathonResult && streamer?.overlayToken) {
+            const channel = ably.channels.get(streamer.overlayToken);
+            await channel.publish('subathon-updated', subathonResult.timer || subathonResult);
           }
         } catch (subErr) {
           console.error('[Webhook] Subathon error:', subErr.message);
         }
-
+  
       } catch (err) {
         if (!committed) {
           try { await session.abortTransaction(); } catch (e) {}
@@ -437,7 +623,7 @@ exports.handleWebhook = async (req, res) => {
         return res.status(500).json({ message: 'Internal Server Error' });
       }
     }
-
+  
     if (transaction_status === 'expire') {
       await Donation.findOneAndUpdate(
         { externalId: order_id, status: 'PENDING' },
@@ -445,10 +631,10 @@ exports.handleWebhook = async (req, res) => {
       );
       console.log(`[Webhook] Donasi ${order_id} => EXPIRED`);
     }
-
+  
     console.log('========== [WEBHOOK SELESAI] ==========\n');
     return res.status(200).json({ message: 'OK' });
-};
+  };
 
   exports.checkAvailableBalance = async (req, res) => {
   try {
