@@ -17,6 +17,7 @@
   const { rateLimitDonation, rateLimitAuth, rateLimitWithdrawal } = require('../middleware/rateLimit');
   const { isSoundCloudUrl, resolveSoundCloudTrack } = require('../utils/soundcloud');
   const axios = require('axios');
+  const { publishToOverlay } = require('../utils/ablyPublish');
 
   // // Folder temp upload
   // const TEMP_DIR = path.join(__dirname, '../temp-uploads');
@@ -162,69 +163,133 @@
   router.get('/withdraw/history', authMiddleware, rateLimitAuth, midtransCtrl.getWithdrawalHistory);
   // Route baru: GET /api/mediashare/shortcut/:token/:action
   // Pakai overlayToken sebagai auth (bukan JWT) karena Stream Deck tidak bisa kirim header
+  // router.get('/mediashare/shortcut/:token/:action', rateLimitAuth, async (req, res) => {
+  //   const { token, action } = req.params;
+  //   const volume = req.query.volume ? Number(req.query.volume) : undefined;
+
+  //   // Validasi action
+  //   const ALLOWED_ACTIONS = ['skip', 'volume', 'mute', 'unmute'];
+  //   if (!ALLOWED_ACTIONS.includes(action)) {
+  //     return res.status(400).json({ message: 'Invalid action' });
+  //   }
+
+  //   // Cari user via overlayToken (bukan JWT)
+  //   const user = await User.findOne({ overlayToken: token }).lean();
+  //   if (!user) return res.status(404).json({ message: 'Invalid token' });
+
+  //   const io = req.app.get('socketio');
+  //   io.to(`${token}-mediashare`).emit('mediashare-control', { action, volume });
+
+  //   // Bisa juga return HTML sederhana supaya Stream Deck "website" action tidak error
+  //   res.json({ success: true, action, timestamp: Date.now() });
+  // });
+
   router.get('/mediashare/shortcut/:token/:action', rateLimitAuth, async (req, res) => {
     const { token, action } = req.params;
     const volume = req.query.volume ? Number(req.query.volume) : undefined;
-
-    // Validasi action
+  
     const ALLOWED_ACTIONS = ['skip', 'volume', 'mute', 'unmute'];
     if (!ALLOWED_ACTIONS.includes(action)) {
       return res.status(400).json({ message: 'Invalid action' });
     }
-
-    // Cari user via overlayToken (bukan JWT)
+  
     const user = await User.findOne({ overlayToken: token }).lean();
     if (!user) return res.status(404).json({ message: 'Invalid token' });
-
-    const io = req.app.get('socketio');
-    io.to(`${token}-mediashare`).emit('mediashare-control', { action, volume });
-
-    // Bisa juga return HTML sederhana supaya Stream Deck "website" action tidak error
+  
+    // Dulu: io.to(`${token}-mediashare`).emit('mediashare-control', { action, volume });
+    await publishToOverlay(`${token}-mediashare`, 'mediashare-control', { action, volume });
+  
     res.json({ success: true, action, timestamp: Date.now() });
   });
   
+  
+  // router.post('/mediashare/control', authMiddleware, rateLimitAuth, async (req, res) => {
+  //   const { action, volume } = req.body;
+  //   // action: 'skip' | 'volume'
+  //   const user = await User.findById(req.user.id).lean();
+  //   if (!user?.overlayToken) return res.status(400).json({ message: 'No overlay token' });
+
+  //   const io = req.app.get('socketio');
+  //   io.to(`${user.overlayToken}-mediashare`).emit('mediashare-control', { action, volume });
+
+  //   res.json({ success: true });
+  // });
+
   router.post('/mediashare/control', authMiddleware, rateLimitAuth, async (req, res) => {
     const { action, volume } = req.body;
-    // action: 'skip' | 'volume'
     const user = await User.findById(req.user.id).lean();
     if (!user?.overlayToken) return res.status(400).json({ message: 'No overlay token' });
-
-    const io = req.app.get('socketio');
-    io.to(`${user.overlayToken}-mediashare`).emit('mediashare-control', { action, volume });
-
+  
+    // Dulu: io.to(`${user.overlayToken}-mediashare`).emit('mediashare-control', { action, volume });
+    await publishToOverlay(`${user.overlayToken}-mediashare`, 'mediashare-control', { action, volume });
+  
     res.json({ success: true });
   });
+  
+
+  // router.post('/song-skip', authMiddleware, async (req, res) => {
+  //   const { overlayToken } = req.body;
+    
+  //   // Verifikasi token milik user yang request
+  //   const user = await User.findById(req.user.id).lean();
+  //   if (!user || user.overlayToken !== overlayToken) {
+  //     return res.status(403).json({ message: 'Token tidak valid' });
+  //   }
+
+  //   const io = req.app.get('socketio');
+  //   io.to(overlayToken).emit('song-skip');
+    
+  //   console.log(`[SongSkip] ⏭ @${user.username} skip lagu`);
+  //   res.json({ success: true });
+  // });
 
   router.post('/song-skip', authMiddleware, async (req, res) => {
     const { overlayToken } = req.body;
-    
-    // Verifikasi token milik user yang request
+  
     const user = await User.findById(req.user.id).lean();
     if (!user || user.overlayToken !== overlayToken) {
       return res.status(403).json({ message: 'Token tidak valid' });
     }
-
-    const io = req.app.get('socketio');
-    io.to(overlayToken).emit('song-skip');
-    
+  
+    // Dulu: io.to(overlayToken).emit('song-skip');
+    await publishToOverlay(overlayToken, 'song-skip', {});
+  
     console.log(`[SongSkip] ⏭ @${user.username} skip lagu`);
     res.json({ success: true });
   });
 
+  // router.get('/song-shortcut/:token/:action', rateLimitAuth, async (req, res) => {
+  //   const { token, action } = req.params;
+  //   const ALLOWED_ACTIONS = ['skip'];
+
+  //   if (!ALLOWED_ACTIONS.includes(action)) {
+  //     return res.status(400).json({ message: 'Invalid action' });
+  //   }
+
+  //   const user = await User.findOne({ overlayToken: token }).lean();
+  //   if (!user) return res.status(404).json({ message: 'Invalid token' });
+
+  //   const io = req.app.get('socketio');
+  //   io.to(token).emit('song-skip');
+
+  //   console.log(`[SongSkip-StreamDeck] ⏭ @${user.username} skip lagu via shortcut URL`);
+  //   res.json({ success: true, action, timestamp: Date.now() });
+  // });
+
   router.get('/song-shortcut/:token/:action', rateLimitAuth, async (req, res) => {
     const { token, action } = req.params;
     const ALLOWED_ACTIONS = ['skip'];
-
+  
     if (!ALLOWED_ACTIONS.includes(action)) {
       return res.status(400).json({ message: 'Invalid action' });
     }
-
+  
     const user = await User.findOne({ overlayToken: token }).lean();
     if (!user) return res.status(404).json({ message: 'Invalid token' });
-
-    const io = req.app.get('socketio');
-    io.to(token).emit('song-skip');
-
+  
+    // Dulu: io.to(token).emit('song-skip');
+    await publishToOverlay(token, 'song-skip', {});
+  
     console.log(`[SongSkip-StreamDeck] ⏭ @${user.username} skip lagu via shortcut URL`);
     res.json({ success: true, action, timestamp: Date.now() });
   });
@@ -255,34 +320,67 @@
   
   // ─── Test Socket ──────────────────────────────────────────────────────────────
   router.post('/test-socket', authMiddleware, async (req, res) => {
-    const io = req.app.get('socketio');
     const user = await require('../models').User.findById(req.user.id);
-
-    io.to(user.overlayToken).emit('new-donation', {
+  
+    // Dulu: io.to(user.overlayToken).emit('new-donation', {...})
+    await donationQueue.enqueue(user.overlayToken, {
       donorName: req.body.donorName || 'Test Donor',
       amount: req.body.amount || 50000,
       message: req.body.message || 'Test donasi!',
       mediaUrl: req.body.mediaUrl || null,
       mediaType: req.body.mediaType || 'image',
-    });
-
-    res.json({ message: 'Socket test sent!', room: user.overlayToken });
+      receivedAt: new Date().toISOString(),
+    }, 8000);
+  
+    res.json({ message: 'Ably test sent!', channel: user.overlayToken });
   });
   
-  router.post('/test-mediashare/send', authMiddleware, async (req, res) => {
-    const { 
-      targetUsername, donorName, amount, message, 
-      mediaUrl, mediaType, startTime,
-      donationItem  // ← TAMBAH INI
-    } = req.body;
+  // router.post('/test-mediashare/send', authMiddleware, async (req, res) => {
+  //   const { 
+  //     targetUsername, donorName, amount, message, 
+  //     mediaUrl, mediaType, startTime,
+  //     donationItem  // ← TAMBAH INI
+  //   } = req.body;
 
+  //   const streamer = await User.findOne({ username: targetUsername }).lean();
+  //   if (!streamer?.overlayToken) {
+  //     return res.status(404).json({ message: 'Streamer tidak ditemukan' });
+  //   }
+
+  //   const io = req.app.get('socketio');
+
+  //   const payload = {
+  //     donorName:    donorName || 'TestDonor',
+  //     amount:       Number(amount) || 25000,
+  //     message:      message || null,
+  //     mediaUrl:     mediaUrl || null,
+  //     mediaType:    mediaType || 'image',
+  //     startTime:    Number(startTime) || 0,
+  //     isMediaShare: true,
+  //     receivedAt:   new Date().toISOString(),
+  //     soundUrl:     null,
+  //     isTestMediaShare: true,
+  //     donationItem: donationItem || null,  // ← TAMBAH INI
+  //   };
+
+  //   io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
+
+  //   console.log(`[TestMediaShare] → ${payload.donorName} | Rp${payload.amount} | ${payload.mediaUrl}`);
+
+  //   res.json({ success: true, message: '✅ Test MediaShare terkirim!', preview: payload });
+  // });
+
+  router.post('/test-mediashare/send', authMiddleware, async (req, res) => {
+    const {
+      targetUsername, donorName, amount, message,
+      mediaUrl, mediaType, startTime, donationItem
+    } = req.body;
+  
     const streamer = await User.findOne({ username: targetUsername }).lean();
     if (!streamer?.overlayToken) {
       return res.status(404).json({ message: 'Streamer tidak ditemukan' });
     }
-
-    const io = req.app.get('socketio');
-
+  
     const payload = {
       donorName:    donorName || 'TestDonor',
       amount:       Number(amount) || 25000,
@@ -294,42 +392,149 @@
       receivedAt:   new Date().toISOString(),
       soundUrl:     null,
       isTestMediaShare: true,
-      donationItem: donationItem || null,  // ← TAMBAH INI
+      donationItem: donationItem || null,
     };
-
-    io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
-
+  
+    // Dulu: io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
+    // donationQueue.enqueue otomatis mendeteksi isMediaShare=true dan publish ke channel yang benar.
+    await donationQueue.enqueue(streamer.overlayToken, payload, 15000);
+  
     console.log(`[TestMediaShare] → ${payload.donorName} | Rp${payload.amount} | ${payload.mediaUrl}`);
-
     res.json({ success: true, message: '✅ Test MediaShare terkirim!', preview: payload });
   });
 
+  // router.post('/replay-donation/:donationId', authMiddleware, async (req, res) => {
+  //   const { donationId } = req.params;
+    
+  //   try {
+  //     const donation = await Donation.findById(donationId)
+  //       .populate('userId', 'username overlayToken')
+  //       .lean();
+      
+  //     if (!donation) {
+  //       return res.status(404).json({ message: 'Donasi tidak ditemukan' });
+  //     }
+
+  //     const streamer = donation.userId;
+  //     if (!streamer?.overlayToken) {
+  //       return res.status(400).json({ message: 'Streamer tidak memiliki overlay token' });
+  //     }
+
+  //     const io = req.app.get('socketio');
+  //     if (!io) {
+  //       return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
+  //     }
+
+  //     // ==================== SONG REQUEST REPLAY ====================
+  //     // ✅ TAMBAHKAN INI PALING ATAS — cek dulu sebelum media/voice
+  //     if (donation.songData?.videoId) {
+  //       io.to(streamer.overlayToken).emit('new-song-request', {
+  //         songData: {
+  //           videoId:    donation.songData.videoId,
+  //           title:      donation.songData.title      || 'Untitled',
+  //           artist:     donation.songData.artist     || 'Unknown Artist',
+  //           artworkUrl: donation.songData.artworkUrl || '',
+  //           duration:   donation.songData.duration   || 0,
+  //         },
+  //         donorName: donation.donorName || 'Seseorang',
+  //       });
+
+  //       console.log(`[Replay] SONG "${donation.songData.title}" dari ${donation.donorName} → @${streamer.username}`);
+
+  //       return res.json({
+  //         success: true,
+  //         message: 'Replay lagu berhasil dikirim ke overlay!',
+  //         donation: {
+  //           donor: donation.donorName,
+  //           title: donation.songData.title,
+  //           isSongRequest: true,
+  //         },
+  //       });
+  //     }
+
+  //     // ==================== IMPROVED MEDIA TYPE DETECTION ====================
+  //     let resolvedMediaType = donation.mediaType;
+
+  //     if (!resolvedMediaType && donation.mediaUrl) {
+  //       const url = donation.mediaUrl.toLowerCase();
+
+  //       if (/youtube\.com|youtu\.be/.test(url)) {
+  //         resolvedMediaType = 'youtube';
+  //       } 
+  //       else if (/\.(mp4|webm|mov|ogg)/i.test(url)) {
+  //         resolvedMediaType = 'video';
+  //       } 
+  //       else if (/tiktok\.com|vt\.tiktok\.com|vm\.tiktok\.com/.test(url)) {
+  //         resolvedMediaType = 'tiktok';
+  //       } 
+  //       else {
+  //         resolvedMediaType = 'image';
+  //       }
+  //     }
+
+  //     const payload = {
+  //       donorName:    donation.donorName,
+  //       amount:       donation.amount,
+  //       message:      donation.message,
+  //       mediaUrl:     donation.mediaUrl || null,
+  //       mediaType:    resolvedMediaType,
+  //       voiceUrl:     donation.voiceUrl || null,
+  //       startTime:    donation.startTime || 0,
+  //       receivedAt:   new Date().toISOString(),
+  //       soundUrl:     null,
+  //       isReplay:     true,
+  //       isMediaShare: !!donation.mediaUrl && ['video', 'youtube', 'tiktok', 'image'].includes(resolvedMediaType),
+  //     };
+
+  //     if (payload.voiceUrl && !payload.mediaUrl) {
+  //       io.to(`${streamer.overlayToken}-voice`).emit('new-voice-donation', payload);
+  //     } 
+  //     else if (payload.isMediaShare && payload.mediaUrl) {
+  //       io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
+  //     } 
+  //     else {
+  //       io.to(streamer.overlayToken).emit('new-donation', payload);
+  //     }
+
+  //     console.log(`[Replay] ${resolvedMediaType?.toUpperCase() || 'NORMAL'} "${donation.donorName}" Rp${donation.amount} → @${streamer.username}`);
+
+  //     res.json({
+  //       success: true,
+  //       message: 'Replay berhasil dikirim ke OBS!',
+  //       donation: {
+  //         donor:    donation.donorName,
+  //         amount:   donation.amount,
+  //         mediaType: resolvedMediaType,
+  //         hasMedia: !!donation.mediaUrl,
+  //       },
+  //     });
+
+  //   } catch (err) {
+  //     console.error('[Replay Donation] Error:', err);
+  //     res.status(500).json({ message: 'Gagal replay donasi', error: err.message });
+  //   }
+  // });
+
   router.post('/replay-donation/:donationId', authMiddleware, async (req, res) => {
     const { donationId } = req.params;
-    
+  
     try {
       const donation = await Donation.findById(donationId)
         .populate('userId', 'username overlayToken')
         .lean();
-      
+  
       if (!donation) {
         return res.status(404).json({ message: 'Donasi tidak ditemukan' });
       }
-
+  
       const streamer = donation.userId;
       if (!streamer?.overlayToken) {
         return res.status(400).json({ message: 'Streamer tidak memiliki overlay token' });
       }
-
-      const io = req.app.get('socketio');
-      if (!io) {
-        return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
-      }
-
+  
       // ==================== SONG REQUEST REPLAY ====================
-      // ✅ TAMBAHKAN INI PALING ATAS — cek dulu sebelum media/voice
       if (donation.songData?.videoId) {
-        io.to(streamer.overlayToken).emit('new-song-request', {
+        await donationQueue.enqueue(streamer.overlayToken, {
           songData: {
             videoId:    donation.songData.videoId,
             title:      donation.songData.title      || 'Untitled',
@@ -338,41 +543,29 @@
             duration:   donation.songData.duration   || 0,
           },
           donorName: donation.donorName || 'Seseorang',
-        });
-
+          amount: donation.amount,
+          isSongRequest: true,
+        }, (donation.songData.duration || 180) * 1000);
+  
         console.log(`[Replay] SONG "${donation.songData.title}" dari ${donation.donorName} → @${streamer.username}`);
-
+  
         return res.json({
           success: true,
           message: 'Replay lagu berhasil dikirim ke overlay!',
-          donation: {
-            donor: donation.donorName,
-            title: donation.songData.title,
-            isSongRequest: true,
-          },
+          donation: { donor: donation.donorName, title: donation.songData.title, isSongRequest: true },
         });
       }
-
+  
       // ==================== IMPROVED MEDIA TYPE DETECTION ====================
       let resolvedMediaType = donation.mediaType;
-
       if (!resolvedMediaType && donation.mediaUrl) {
         const url = donation.mediaUrl.toLowerCase();
-
-        if (/youtube\.com|youtu\.be/.test(url)) {
-          resolvedMediaType = 'youtube';
-        } 
-        else if (/\.(mp4|webm|mov|ogg)/i.test(url)) {
-          resolvedMediaType = 'video';
-        } 
-        else if (/tiktok\.com|vt\.tiktok\.com|vm\.tiktok\.com/.test(url)) {
-          resolvedMediaType = 'tiktok';
-        } 
-        else {
-          resolvedMediaType = 'image';
-        }
+        if (/youtube\.com|youtu\.be/.test(url)) resolvedMediaType = 'youtube';
+        else if (/\.(mp4|webm|mov|ogg)/i.test(url)) resolvedMediaType = 'video';
+        else if (/tiktok\.com|vt\.tiktok\.com|vm\.tiktok\.com/.test(url)) resolvedMediaType = 'tiktok';
+        else resolvedMediaType = 'image';
       }
-
+  
       const payload = {
         donorName:    donation.donorName,
         amount:       donation.amount,
@@ -386,30 +579,19 @@
         isReplay:     true,
         isMediaShare: !!donation.mediaUrl && ['video', 'youtube', 'tiktok', 'image'].includes(resolvedMediaType),
       };
-
-      if (payload.voiceUrl && !payload.mediaUrl) {
-        io.to(`${streamer.overlayToken}-voice`).emit('new-voice-donation', payload);
-      } 
-      else if (payload.isMediaShare && payload.mediaUrl) {
-        io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
-      } 
-      else {
-        io.to(streamer.overlayToken).emit('new-donation', payload);
-      }
-
+  
+      // donationQueue.enqueue otomatis pilih channel yang tepat berdasarkan payload:
+      // voiceUrl → -voice, isMediaShare → -mediashare, selain itu → normal
+      await donationQueue.enqueue(streamer.overlayToken, payload, 8000);
+  
       console.log(`[Replay] ${resolvedMediaType?.toUpperCase() || 'NORMAL'} "${donation.donorName}" Rp${donation.amount} → @${streamer.username}`);
-
+  
       res.json({
         success: true,
         message: 'Replay berhasil dikirim ke OBS!',
-        donation: {
-          donor:    donation.donorName,
-          amount:   donation.amount,
-          mediaType: resolvedMediaType,
-          hasMedia: !!donation.mediaUrl,
-        },
+        donation: { donor: donation.donorName, amount: donation.amount, mediaType: resolvedMediaType, hasMedia: !!donation.mediaUrl },
       });
-
+  
     } catch (err) {
       console.error('[Replay Donation] Error:', err);
       res.status(500).json({ message: 'Gagal replay donasi', error: err.message });
