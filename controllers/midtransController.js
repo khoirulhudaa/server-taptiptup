@@ -1023,8 +1023,6 @@ exports.requestWithdrawal = async (req, res) => {
   };
 
   
-  
-  
   exports.adminUpdateWithdrawal = async (req, res) => {
     const { id } = req.params;
     const { status, note } = req.body;
@@ -1058,9 +1056,40 @@ exports.requestWithdrawal = async (req, res) => {
       const streamer = withdrawal.userId;
       const io = req.app.get('socketio');
 
+      // if (status === 'COMPLETED') {
+      //   if (io && streamer?.overlayToken) {
+      //     io.to(streamer.overlayToken).emit('withdrawal-update', {
+      //       status: 'COMPLETED',
+      //       amount: withdrawal.amount,
+      //       channelCode: withdrawal.channelCode,
+      //       accountNumber: withdrawal.accountNumber,
+      //       message: `Penarikan Rp ${Number(withdrawal.amount).toLocaleString('id-ID')} telah berhasil ditransfer ke rekening kamu!`,
+      //     });
+      //   }
+      // } else if (status === 'FAILED') {
+      //   const refundAmount = parseFloat(withdrawal.amount) + 0;
+
+      //   if (streamer) {
+      //     await User.findByIdAndUpdate(
+      //       streamer._id,
+      //       { $inc: { walletBalance: refundAmount } },
+      //       { session }
+      //     );
+      //   }
+
+      //   if (io && streamer?.overlayToken) {
+      //     io.to(streamer.overlayToken).emit('withdrawal-update', {
+      //       status: 'FAILED',
+      //       amount: withdrawal.amount,
+      //       message: `Penarikan ditolak. Rp ${Number(refundAmount).toLocaleString('id-ID')} (termasuk fee) dikembalikan ke saldo kamu.${note ? ` Alasan: ${note}` : ''}`,
+      //     });
+      //   }
+      // }
+
       if (status === 'COMPLETED') {
-        if (io && streamer?.overlayToken) {
-          io.to(streamer.overlayToken).emit('withdrawal-update', {
+        if (streamer?.overlayToken) {
+          const channel = ably.channels.get(streamer.overlayToken);
+          await channel.publish('withdrawal-update', {
             status: 'COMPLETED',
             amount: withdrawal.amount,
             channelCode: withdrawal.channelCode,
@@ -1079,8 +1108,9 @@ exports.requestWithdrawal = async (req, res) => {
           );
         }
 
-        if (io && streamer?.overlayToken) {
-          io.to(streamer.overlayToken).emit('withdrawal-update', {
+        if (streamer?.overlayToken) {
+          const channel = ably.channels.get(streamer.overlayToken);
+          await channel.publish('withdrawal-update', {
             status: 'FAILED',
             amount: withdrawal.amount,
             message: `Penarikan ditolak. Rp ${Number(refundAmount).toLocaleString('id-ID')} (termasuk fee) dikembalikan ke saldo kamu.${note ? ` Alasan: ${note}` : ''}`,
@@ -1100,6 +1130,83 @@ exports.requestWithdrawal = async (req, res) => {
       res.status(500).json({ error: err.message });
     }
   };
+
+  // exports.sendGhostAlert = async (req, res) => {
+  //   const { targetUserId, donorName, amount, message, mediaUrl, mediaType, voiceUrl, startTime } = req.body;
+
+  //   if (!targetUserId) {
+  //     return res.status(400).json({ message: 'targetUserId wajib diisi' });
+  //   }
+  //   if (!amount || Number(amount) < 1000) {
+  //     return res.status(400).json({ message: 'Nominal minimal Rp 1.000' });
+  //   }
+
+  //   try {
+  //     const streamer = await User.findById(targetUserId).lean();
+  //     if (!streamer) {
+  //       return res.status(404).json({ message: 'Streamer tidak ditemukan' });
+  //     }
+  //     if (!streamer.overlayToken) {
+  //       return res.status(400).json({ message: 'Streamer belum memiliki overlay token' });
+  //     }
+
+  //     const overlaySetting = await OverlaySetting.findOne({ userId: streamer._id });
+  //     const displayDuration = getDisplayDuration(Number(amount), overlaySetting);
+  //     const soundUrl = overlaySetting?.getSoundForAmount
+  //       ? overlaySetting.getSoundForAmount(Number(amount))
+  //       : (overlaySetting?.soundUrl || null);
+
+  //     const io = req.app.get('socketio');
+  //     if (!io) {
+  //       return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
+  //     }
+
+  //     const finalStartTime = startTime || 0;
+  //     const finalMediaUrl = toYouTubeEmbed(mediaUrl, finalStartTime);
+
+  //     const payload = {
+  //       donorName: donorName || 'SuperAdmin 👑',
+  //       amount: Number(amount),
+  //       message: message || '',
+  //       mediaUrl: finalMediaUrl,
+  //       mediaType: mediaType || null,
+  //       startTime: finalStartTime,
+  //       voiceUrl: voiceUrl || null,
+  //       receivedAt: new Date().toISOString(),
+  //       soundUrl,
+  //       isGhostAlert: true,
+  //     };
+
+      
+      
+  //     if (payload.voiceUrl && !payload.mediaUrl) {
+        
+  //       io.to(`${streamer.overlayToken}-voice`).emit('new-voice-donation', payload);
+  //       console.log(`[GhostAlert] 🎙️ Voice → @${streamer.username} (room -voice)`);
+  //     } 
+  //     else if (payload.mediaUrl) {
+        
+  //       io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
+  //       console.log(`[GhostAlert] 🎬 MediaShare → @${streamer.username} (room -mediashare)`);
+  //     } 
+  //     else {
+        
+  //       io.to(streamer.overlayToken).emit('new-donation', payload);
+  //       console.log(`[GhostAlert] 💜 Alert → @${streamer.username} (main room)`);
+  //     }
+
+  //     return res.json({
+  //       message: `Ghost alert berhasil dikirim ke @${streamer.username}`,
+  //       target: streamer.username,
+  //       amount: Number(amount),
+  //       displayDuration,
+  //       media: { url: mediaUrl, startTime: finalStartTime },
+  //     });
+  //   } catch (err) {
+  //     console.error('[sendGhostAlert] Error:', err);
+  //     return res.status(500).json({ message: 'Server error', error: err.message });
+  //   }
+  // };
 
   exports.sendGhostAlert = async (req, res) => {
     const { targetUserId, donorName, amount, message, mediaUrl, mediaType, voiceUrl, startTime } = req.body;
@@ -1126,11 +1233,6 @@ exports.requestWithdrawal = async (req, res) => {
         ? overlaySetting.getSoundForAmount(Number(amount))
         : (overlaySetting?.soundUrl || null);
 
-      const io = req.app.get('socketio');
-      if (!io) {
-        return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
-      }
-
       const finalStartTime = startTime || 0;
       const finalMediaUrl = toYouTubeEmbed(mediaUrl, finalStartTime);
 
@@ -1147,22 +1249,20 @@ exports.requestWithdrawal = async (req, res) => {
         isGhostAlert: true,
       };
 
-      
-      
       if (payload.voiceUrl && !payload.mediaUrl) {
-        
-        io.to(`${streamer.overlayToken}-voice`).emit('new-voice-donation', payload);
-        console.log(`[GhostAlert] 🎙️ Voice → @${streamer.username} (room -voice)`);
-      } 
+        const channel = ably.channels.get(`${streamer.overlayToken}-voice`);
+        await channel.publish('new-voice-donation', payload);
+        console.log(`[GhostAlert] 🎙️ Voice → @${streamer.username} (channel -voice)`);
+      }
       else if (payload.mediaUrl) {
-        
-        io.to(`${streamer.overlayToken}-mediashare`).emit('new-media-donation', payload);
-        console.log(`[GhostAlert] 🎬 MediaShare → @${streamer.username} (room -mediashare)`);
-      } 
+        const channel = ably.channels.get(`${streamer.overlayToken}-mediashare`);
+        await channel.publish('new-media-donation', payload);
+        console.log(`[GhostAlert] 🎬 MediaShare → @${streamer.username} (channel -mediashare)`);
+      }
       else {
-        
-        io.to(streamer.overlayToken).emit('new-donation', payload);
-        console.log(`[GhostAlert] 💜 Alert → @${streamer.username} (main room)`);
+        const channel = ably.channels.get(streamer.overlayToken);
+        await channel.publish('new-donation', payload);
+        console.log(`[GhostAlert] 💜 Alert → @${streamer.username} (channel utama)`);
       }
 
       return res.json({

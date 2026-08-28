@@ -1,4 +1,6 @@
 const { Poll } = require('../models');
+const Ably = require('ably');
+const ably = new Ably.Rest(process.env.ABLY_API_KEY);
 
 // GET — ambil poll aktif milik user (dashboard)
 exports.getMyPolls = async (req, res) => {
@@ -119,13 +121,14 @@ exports.getPublicByToken = async (req, res) => {
   }
 };
 
-const _emit = (req, userId, event, data) => {
+const _emit = async (req, userId, event, data) => {
   try {
-    const io = req.app.get('socketio');
     const { User } = require('../models');
-    User.findById(userId).then(u => {
-      if (io && u?.overlayToken) io.to(u.overlayToken).emit(event, data);
-    });
+    const u = await User.findById(userId);
+    if (u?.overlayToken) {
+      const channel = ably.channels.get(u.overlayToken);
+      await channel.publish(event, data);
+    }
   } catch (_) {}
 };
 

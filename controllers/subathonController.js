@@ -1,4 +1,6 @@
 const { Subathon } = require('../models');
+const Ably = require('ably');
+const ably = new Ably.Rest(process.env.ABLY_API_KEY);
 
 const formatSeconds = (s) => {
   const h = Math.floor(s / 3600);
@@ -63,6 +65,41 @@ exports.updateConfig = async (req, res) => {
 };
 
 // **FIX: handleDonationTier**
+// exports.handleDonationTier = async (req, userId, amount) => {
+//   try {
+//     const timer = await Subathon.findOne({ userId });
+//     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
+
+//     const addedSeconds = timer.getTierSeconds(amount);
+//     if (addedSeconds <= 0) return null;
+
+//     let newVal = timer.currentSeconds + addedSeconds;
+//     if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
+    
+//     timer.currentSeconds = newVal;
+//     await timer.save();
+
+//     // **EMIT SOCKET**
+//     const io = req.app.get('socketio');
+//     if (io && user?.overlayToken) {
+//       // Emit subathon-updated agar widget & manager sync
+//       io.to(user.overlayToken).emit('subathon-updated', timer);
+      
+//       // Emit donation-added-time untuk animasi overlay (opsional)
+//       io.to(user.overlayToken).emit('donation-added-time', {
+//         amount,
+//         addedSeconds,
+//         message: `+${formatSeconds(addedSeconds)}`,
+//       });
+//     }
+
+//     return { timer, addedSeconds, tierAmount: amount };
+//   } catch (err) {
+//     console.error('handleDonationTier:', err);
+//     return null;
+//   }
+// };
+
 exports.handleDonationTier = async (req, userId, amount) => {
   try {
     const timer = await Subathon.findOne({ userId });
@@ -73,18 +110,18 @@ exports.handleDonationTier = async (req, userId, amount) => {
 
     let newVal = timer.currentSeconds + addedSeconds;
     if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
-    
+
     timer.currentSeconds = newVal;
     await timer.save();
 
-    // **EMIT SOCKET**
-    const io = req.app.get('socketio');
-    if (io && user?.overlayToken) {
-      // Emit subathon-updated agar widget & manager sync
-      io.to(user.overlayToken).emit('subathon-updated', timer);
-      
-      // Emit donation-added-time untuk animasi overlay (opsional)
-      io.to(user.overlayToken).emit('donation-added-time', {
+    // FIX: sebelumnya pakai variabel `user` yang tidak pernah didefinisikan
+    const { User } = require('../models');
+    const user = await User.findById(userId).select('overlayToken').lean();
+
+    if (user?.overlayToken) {
+      const channel = ably.channels.get(user.overlayToken);
+      await channel.publish('subathon-updated', timer);
+      await channel.publish('donation-added-time', {
         amount,
         addedSeconds,
         message: `+${formatSeconds(addedSeconds)}`,
@@ -210,12 +247,23 @@ exports.getPublic = async (req, res) => {
 };
 
 // Helper emit socket
-const _emit = (req, userId, event, data) => {
+// const _emit = (req, userId, event, data) => {
+//   try {
+//     const io = req.app.get('socketio');
+//     const { User } = require('../models');
+//     User.findById(userId).then(u => {
+//       if (io && u?.overlayToken) io.to(u.overlayToken).emit(event, data);
+//     });
+//   } catch (_) {}
+// };
+
+const _emit = async (req, userId, event, data) => {
   try {
-    const io = req.app.get('socketio');
     const { User } = require('../models');
-    User.findById(userId).then(u => {
-      if (io && u?.overlayToken) io.to(u.overlayToken).emit(event, data);
-    });
+    const u = await User.findById(userId);
+    if (u?.overlayToken) {
+      const channel = ably.channels.get(u.overlayToken);
+      await channel.publish(event, data);
+    }
   } catch (_) {}
 };

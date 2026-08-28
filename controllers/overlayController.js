@@ -125,20 +125,34 @@ exports.updateSettings = async (req, res) => {
     }
 
     // ==================== EMIT SOCKET (PENTING!) ====================
-    const io = req.app.get('io');           // Ambil instance socket.io
-    if (io) {
-      // Cari overlayToken user untuk emit ke room yang benar
-      const user = await User.findById(userId).select('overlayToken').lean();
+    // const io = req.app.get('io');           // Ambil instance socket.io
+    // if (io) {
+    //   // Cari overlayToken user untuk emit ke room yang benar
+    //   const user = await User.findById(userId).select('overlayToken').lean();
       
-      if (user?.overlayToken) {
-        io.to(user.overlayToken).emit('settings-updated');
-        io.to(user.overlayToken).emit('leaderboard-updated');
-        console.log(`[Socket] 'settings-updated' dikirim ke room: ${user.overlayToken} | activeSlot → ${updateData.activeSlot || 'A'}`);
+    //   if (user?.overlayToken) {
+    //     io.to(user.overlayToken).emit('settings-updated');
+    //     io.to(user.overlayToken).emit('leaderboard-updated');
+    //     console.log(`[Socket] 'settings-updated' dikirim ke room: ${user.overlayToken} | activeSlot → ${updateData.activeSlot || 'A'}`);
+    //   } else {
+    //     console.warn('[Socket] overlayToken tidak ditemukan untuk user ini');
+    //   }
+    // } else {
+    //   console.warn('[Socket] io instance tidak tersedia');
+    // }
+
+    try {
+      const userForToken = await User.findById(userId).select('overlayToken').lean();
+      if (userForToken?.overlayToken) {
+        const channel = ably.channels.get(userForToken.overlayToken);
+        await channel.publish('settings-updated', {});
+        await channel.publish('leaderboard-updated', {});
+        console.log(`[Ably] 'settings-updated' dikirim ke channel: ${userForToken.overlayToken} | activeSlot → ${updateData.activeSlot || 'A'}`);
       } else {
-        console.warn('[Socket] overlayToken tidak ditemukan untuk user ini');
+        console.warn('[Ably] overlayToken tidak ditemukan untuk user ini');
       }
-    } else {
-      console.warn('[Socket] io instance tidak tersedia');
+    } catch (ablyErr) {
+      console.error('[Ably] Gagal publish settings-updated:', ablyErr.message);
     }
 
     res.json({ 
@@ -324,6 +338,48 @@ exports.updateStoreProducts = async (req, res) => {
 // ============================================================
 // TEST SEND SONG — untuk tombol "Kirim Test Lagu" di dashboard
 // ============================================================
+// exports.sendTestSong = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const { videoId, title, artist, artworkUrl, duration, donorName } = req.body;
+
+//     if (!videoId) {
+//       return res.status(400).json({ message: 'Video ID wajib diisi' });
+//     }
+
+//     const user = await User.findById(userId).select('overlayToken').lean();
+//     if (!user?.overlayToken) {
+//       return res.status(400).json({ message: 'Overlay token tidak ditemukan' });
+//     }
+
+//     const io = req.app.get('io') || req.app.get('socketio');
+//     if (!io) {
+//       return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
+//     }
+
+//     const songData = {
+//       videoId,
+//       title: title || 'Test Song',
+//       artist: artist || 'Test Artist',
+//       artworkUrl: artworkUrl || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+//       duration: Number(duration) || 180,
+//     };
+
+//     io.to(user.overlayToken).emit('new-song-request', {
+//       songData,
+//       donorName: donorName || 'Tester',
+//     });
+
+//     console.log(`[TestSong] 🎵 Terkirim ke room ${user.overlayToken}:`, songData.title);
+
+//     res.json({ message: 'Test song request terkirim!', songData });
+//   } catch (err) {
+//     console.error('[sendTestSong] Error:', err);
+//     res.status(500).json({ message: 'Server error', error: err.message });
+//   }
+// };
+
+
 exports.sendTestSong = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -338,11 +394,6 @@ exports.sendTestSong = async (req, res) => {
       return res.status(400).json({ message: 'Overlay token tidak ditemukan' });
     }
 
-    const io = req.app.get('io') || req.app.get('socketio');
-    if (!io) {
-      return res.status(500).json({ message: 'Socket.IO tidak tersedia' });
-    }
-
     const songData = {
       videoId,
       title: title || 'Test Song',
@@ -351,12 +402,13 @@ exports.sendTestSong = async (req, res) => {
       duration: Number(duration) || 180,
     };
 
-    io.to(user.overlayToken).emit('new-song-request', {
+    const channel = ably.channels.get(user.overlayToken);
+    await channel.publish('new-song-request', {
       songData,
       donorName: donorName || 'Tester',
     });
 
-    console.log(`[TestSong] 🎵 Terkirim ke room ${user.overlayToken}:`, songData.title);
+    console.log(`[TestSong] 🎵 Terkirim ke channel ${user.overlayToken}:`, songData.title);
 
     res.json({ message: 'Test song request terkirim!', songData });
   } catch (err) {
