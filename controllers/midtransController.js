@@ -133,7 +133,7 @@ exports.createDonation = async (req, res) => {
     const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
     const feeBearer = overlaySetting.feeBearer || 'streamer'; 
 
-    const percentFee = Math.round(nominal * 0.030); 
+    const percentFee = Math.round(nominal * 0.035); 
 
     let grossAmount;        
     let streamerWillReceive; 
