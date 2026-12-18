@@ -181,7 +181,13 @@ exports.getPublicProfile = async (req, res) => {
 
     if (!user) return res.status(404).json({ message: 'Streamer tidak ditemukan' });
 
-    const slot = (req.query.slot || 'A').toUpperCase();   // ← TAMBAHKAN INI
+    let slot = req.query.slot ? String(req.query.slot).toUpperCase() : null;
+    if (!slot) {
+      const slotA = await OverlaySetting.findOne({ userId: user._id, slot: 'A' })
+        .select('activeSlot')
+        .lean();
+      slot = (slotA?.activeSlot || 'A').toUpperCase();
+    }
 
     const overlaySetting = await OverlaySetting.findOne({ 
       userId: user._id, 
