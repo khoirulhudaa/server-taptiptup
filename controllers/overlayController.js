@@ -1,6 +1,8 @@
 // controllers/overlayController.js
 const { OverlaySetting, User } = require('../models');
 require('dotenv').config();
+const Ably = require('ably');
+const ably = new Ably.Rest(process.env.ABLY_API_KEY);
 
 // ============================================================
 // GET SETTINGS (user yang sedang login)
