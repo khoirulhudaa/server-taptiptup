@@ -7,6 +7,7 @@ const auth = require('../middleware/authMiddleware');
 router.get('/',             auth, ctrl.getMyPolls);
 router.post('/',            auth, ctrl.create);
 router.post('/:id/close',   auth, ctrl.close);
+router.patch('/:id/status', auth, ctrl.setPollStatus); // aktifkan / nonaktifkan
 router.delete('/:id',       auth, ctrl.remove);
 
 // Publik

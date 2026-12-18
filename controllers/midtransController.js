@@ -585,23 +585,25 @@ exports.createDonation = async (req, res) => {
         // ==================== POLL VOTE (dulu io.to(...).emit, sekarang Ably) ====================
         if (dataDonasi.pollVote?.pollId && dataDonasi.pollVote?.optionId) {
           try {
-            const poll = await Poll.findOne({ _id: dataDonasi.pollVote.pollId, status: 'active' });
-            if (poll) {
-              const option = poll.options.id(dataDonasi.pollVote.optionId);
-              if (option) {
-                option.votes += 1;
-                await poll.save();
-  
-                if (streamer?.overlayToken) {
-                  const channel = ably.channels.get(streamer.overlayToken);
-                  await channel.publish('poll-updated', poll);
-                }
-              }
+            const poll = await Poll.findOneAndUpdate(
+              {
+                _id: dataDonasi.pollVote.pollId,
+                status: 'active',
+                'options._id': dataDonasi.pollVote.optionId,
+              },
+              { $inc: { 'options.$.votes': 1 } }, // ganti ke dataDonasi.amount kalau suara dihitung per nominal
+              { new: true }
+            ).select('-voters').lean();
+
+            if (poll && streamer?.overlayToken) {
+              const channel = ably.channels.get(streamer.overlayToken);
+              await channel.publish('poll-updated', poll);
             }
           } catch (pollErr) {
             console.error('[Webhook] Poll vote error:', pollErr.message);
           }
         }
+
   
         // ==================== SUBATHON (dulu io.to(...).emit, sekarang Ably) ====================
         try {

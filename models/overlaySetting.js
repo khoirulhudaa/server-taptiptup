@@ -157,6 +157,7 @@ const overlaySettingSchema = new mongoose.Schema(
     voiceBaseDuration:   { type: Number, default: 10   },   // detik dasar
     voiceExtraPerAmount: { type: Number, default: 10000 },   // per Rp10.000
     voiceExtraDuration:  { type: Number, default: 5     },   // +5 detik
+    minVoteAmount: { type: Number, default: 0 },
 
     storeProducts: [{
       name: String,
