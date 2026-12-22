@@ -1407,37 +1407,26 @@ exports.requestWithdrawal = async (req, res) => {
         ? overlaySetting.getSoundForAmount(Number(amount))
         : (overlaySetting?.soundUrl || null);
 
-      const finalStartTime = startTime || 0;
-      const finalMediaUrl = toYouTubeEmbed(mediaUrl, finalStartTime);
+      const finalStartTime = Number(startTime) || 0;
 
       const payload = {
         donorName: donorName || 'SuperAdmin 👑',
         amount: Number(amount),
         message: message || '',
-        mediaUrl: finalMediaUrl,
-        mediaType: mediaType || null,
-        startTime: finalStartTime,
-        voiceUrl: voiceUrl || null,
         receivedAt: new Date().toISOString(),
         soundUrl,
         isGhostAlert: true,
+        ...(voiceUrl && { voiceUrl }),
+        ...(mediaUrl && {
+          mediaUrl,                       // URL asli, sama seperti donasi asli
+          mediaType: mediaType || 'image',
+          startTime: finalStartTime,
+          isMediaShare: true,
+        }),
       };
 
-      if (payload.voiceUrl && !payload.mediaUrl) {
-        const channel = ably.channels.get(`${streamer.overlayToken}-voice`);
-        await channel.publish('new-voice-donation', payload);
-        console.log(`[GhostAlert] 🎙️ Voice → @${streamer.username} (channel -voice)`);
-      }
-      else if (payload.mediaUrl) {
-        const channel = ably.channels.get(`${streamer.overlayToken}-mediashare`);
-        await channel.publish('new-media-donation', payload);
-        console.log(`[GhostAlert] 🎬 MediaShare → @${streamer.username} (channel -mediashare)`);
-      }
-      else {
-        const channel = ably.channels.get(streamer.overlayToken);
-        await channel.publish('new-donation', payload);
-        console.log(`[GhostAlert] 💜 Alert → @${streamer.username} (channel utama)`);
-      }
+      await donationQueue.enqueue(streamer.overlayToken, payload, displayDuration);
+      console.log(`[GhostAlert] → @${streamer.username}`);
 
       return res.json({
         message: `Ghost alert berhasil dikirim ke @${streamer.username}`,
