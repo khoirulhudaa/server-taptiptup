@@ -154,6 +154,7 @@ const overlaySettingSchema = new mongoose.Schema(
     ttsVolume: { type: Number, default: 1.0 },
     ttsVoiceName:    { type: String,  default: 'id-ID-GadisNeural' },
     ttsLanguageCode: { type: String,  default: 'id-ID' },
+    leaderboardTheme: { type: String, default: 'default' },
     voiceBaseDuration:   { type: Number, default: 10   },   // detik dasar
     voiceExtraPerAmount: { type: Number, default: 10000 },   // per Rp10.000
     voiceExtraDuration:  { type: Number, default: 5     },   // +5 detik
