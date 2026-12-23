@@ -7,6 +7,15 @@ const getUserByToken = async (token) => {
   return await User.findOne({ overlayToken: token }).lean();
 };
 
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+const startOfTodayWIB = () => {
+  const offset = 7 * 60 * 60 * 1000;
+  const d = new Date(Date.now() + offset);
+  d.setUTCHours(0, 0, 0, 0);
+  return new Date(d.getTime() - offset);
+};
+
 // ─── MILESTONES WIDGET ────────────────────────────────────────────────────────
 exports.qrcode = async (req, res) => {
   try {
@@ -161,17 +170,22 @@ exports.leaderboard = async (req, res) => {
     const user = await getUserByToken(token) || await User.findOne({ username: token }).lean();
     if (!user) return res.status(404).send('Not found');
 
-    const setting = await OverlaySetting.findOne({ userId: user._id }).lean();
-    
+    // Pengaturan dashboard disimpan di slot A
+    const setting = await OverlaySetting.findOne({ userId: user._id, slot: 'A' }).lean();
+    const period = setting?.leaderboardPeriod || 'alltime';
+
+    const match = { userId: new mongoose.Types.ObjectId(user._id), status: 'PAID' };
+    if (period === 'today') match.createdAt = { $gte: startOfTodayWIB() };
+
     const donors = await Donation.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(user._id), status: 'PAID' } },
-      { 
-        $group: { 
-          _id: { $toLower: '$donorName' }, 
+      { $match: match },
+      {
+        $group: {
+          _id: { $toLower: '$donorName' },
           realName: { $first: '$donorName' },
-          totalAmount: { $sum: '$amount' }, 
-          count: { $sum: 1 } 
-        } 
+          totalAmount: { $sum: '$amount' },
+          count: { $sum: 1 }
+        }
       },
       { $sort: { totalAmount: -1 } },
       { $limit: setting?.leaderboardLimit || 10 },
@@ -291,7 +305,7 @@ const renderMilestonesHTML = (milestones, username, totalPaid) => `<!DOCTYPE htm
     : milestones.map((m, i) => `
     <div class="milestone ${m.reached ? 'reached' : ''}" style="animation-delay:${i * 0.1}s">
       <div class="row">
-        <span class="label">${m.title}</span>
+        <span class="label">${esc(m.title)}</span>
         <span class="badge ${m.reached ? 'reached' : 'pending'}">${m.reached ? '✓ Tercapai' : `${m.progress}%`}</span>
       </div>
       <div class="track">
@@ -305,7 +319,7 @@ const renderMilestonesHTML = (milestones, username, totalPaid) => `<!DOCTYPE htm
 </body>
 </html>`;
 
-const renderLeaderboardHTML = (donors, username, showAmount) => `<!DOCTYPE html>
+const renderLeaderboardHTML = (donors, username, title, showAmount) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
@@ -347,7 +361,7 @@ const renderLeaderboardHTML = (donors, username, showAmount) => `<!DOCTYPE html>
         return `<div class="item ${cls}" style="animation-delay:${i*0.07}s">
           <div class="rank">${medal}</div>
           <div class="info">
-            <div class="name">${d.name}</div>
+            <div class="name">${esc(d.name)}</div>
             <div class="count">${d.count}x donasi</div>
           </div>
           <div class="amount">${showAmount ? `Rp ${d.totalAmount.toLocaleString('id-ID')}` : `${d.count}x donasi`}</div>
