@@ -44,11 +44,14 @@ exports.updateConfig = async (req, res) => {
     
     const update = {};
     allowed.forEach(k => {
-      // **FIX: Cek undefined/null/empty**
-      if (req.body.hasOwnProperty(k) && req.body[k] !== undefined && req.body[k] !== null) {
-        update[k] = req.body[k];
-      }
+      const v = req.body[k];
+      // maxSeconds boleh null (tanpa batas)
+      if (v !== undefined && (v !== null || k === 'maxSeconds')) update[k] = v;
     });
+
+    if (update.durationTiers?.length > 10) {
+      return res.status(400).json({ message: 'Maksimal 10 tier' });
+    }
 
     const timer = await Subathon.findOneAndUpdate(
       { userId: req.user.id },
@@ -63,42 +66,6 @@ exports.updateConfig = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
-
-// **FIX: handleDonationTier**
-// exports.handleDonationTier = async (req, userId, amount) => {
-//   try {
-//     const timer = await Subathon.findOne({ userId });
-//     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
-
-//     const addedSeconds = timer.getTierSeconds(amount);
-//     if (addedSeconds <= 0) return null;
-
-//     let newVal = timer.currentSeconds + addedSeconds;
-//     if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
-    
-//     timer.currentSeconds = newVal;
-//     await timer.save();
-
-//     // **EMIT SOCKET**
-//     const io = req.app.get('socketio');
-//     if (io && user?.overlayToken) {
-//       // Emit subathon-updated agar widget & manager sync
-//       io.to(user.overlayToken).emit('subathon-updated', timer);
-      
-//       // Emit donation-added-time untuk animasi overlay (opsional)
-//       io.to(user.overlayToken).emit('donation-added-time', {
-//         amount,
-//         addedSeconds,
-//         message: `+${formatSeconds(addedSeconds)}`,
-//       });
-//     }
-
-//     return { timer, addedSeconds, tierAmount: amount };
-//   } catch (err) {
-//     console.error('handleDonationTier:', err);
-//     return null;
-//   }
-// };
 
 exports.handleDonationTier = async (req, userId, amount) => {
   try {
@@ -245,17 +212,6 @@ exports.getPublic = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
-
-// Helper emit socket
-// const _emit = (req, userId, event, data) => {
-//   try {
-//     const io = req.app.get('socketio');
-//     const { User } = require('../models');
-//     User.findById(userId).then(u => {
-//       if (io && u?.overlayToken) io.to(u.overlayToken).emit(event, data);
-//     });
-//   } catch (_) {}
-// };
 
 const _emit = async (req, userId, event, data) => {
   try {
