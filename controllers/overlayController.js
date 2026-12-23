@@ -158,10 +158,15 @@ exports.updateSettings = async (req, res) => {
       console.error('[Ably] Gagal publish settings-updated:', ablyErr.message);
     }
 
-    res.json({ 
-      message: 'Settings updated!', 
+   res.json({
+      message: 'Settings updated!',
+      cek: {
+        versi: 'warna-waktu-1',
+        diSchema: !!OverlaySetting.schema.path('timestampColor'),
+        tersimpan: setting.timestampColor ?? null,
+      },
       data: setting,
-      activeSlot: updateData.activeSlot || setting.activeSlot
+      activeSlot: updateData.activeSlot || setting.activeSlot,
     });
 
   } catch (err) {
