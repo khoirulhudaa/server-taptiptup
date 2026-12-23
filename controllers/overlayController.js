@@ -73,6 +73,7 @@ exports.updateSettings = async (req, res) => {
       'donationItemsEnabled', 'donationItemsMode', 
       'songRequestEnabled', 'songRequestMinAmount', 'songRequestVolume',
       'songBgColor', 'songTextColor', 'leaderboardTitle', 'minVoteAmount', 'leaderboardTheme',
+      'timestampColor',
 
       // Field Durasi
       'baseDuration', 'extraPerAmount', 'extraDuration', 'durationTiers',

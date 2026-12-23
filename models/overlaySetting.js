@@ -74,6 +74,7 @@ const overlaySettingSchema = new mongoose.Schema(
     highlightColor:  { type: String, default: '#ffffff' },
     animation:       { type: String, default: 'bounce' },
     borderColor:     { type: String, default: '#ffffff26' }, 
+    timestampColor:  { type: String, default: '' },
     maxWidth:        { type: Number, default: 280 },
     overlayPosition: { type: String, default: 'bottom-right' },
 
