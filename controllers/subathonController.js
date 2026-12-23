@@ -10,6 +10,38 @@ const formatSeconds = (s) => {
   return `${m}m ${sec}s`;
 };
 
+// currentSeconds = nilai saat startedAt; sisa waktu nyata dihitung di server
+const elapsedSeconds = (t) =>
+  t.isRunning && t.startedAt
+    ? Math.max(0, Math.floor((Date.now() - new Date(t.startedAt).getTime()) / 1000))
+    : 0;
+
+const liveSeconds = (t) => {
+  const base = t.currentSeconds || 0;
+  if (t.mode === 'countup') {
+    const v = base + elapsedSeconds(t);
+    return t.maxSeconds ? Math.min(v, t.maxSeconds) : v;
+  }
+  return Math.max(0, base - elapsedSeconds(t));
+};
+
+const serialize = (t) => {
+  if (!t) return t;
+  const obj = t.toObject ? t.toObject() : t;
+  return { ...obj, liveSeconds: liveSeconds(obj) };
+};
+
+// Tambah waktu dari sisa SAAT INI, lalu mulai hitung ulang dari titik ini
+const addSeconds = (timer, seconds) => {
+  let v = liveSeconds(timer) + seconds;
+  if (timer.maxSeconds) v = Math.min(v, timer.maxSeconds);
+  if (timer.isRunning && timer.startedAt) {
+    // geser per detik penuh supaya pecahan detik tidak hilang
+    timer.startedAt = new Date(new Date(timer.startedAt).getTime() + elapsedSeconds(timer) * 1000);
+  }
+  timer.currentSeconds = v;
+};
+
 // GET — ambil timer milik user
 exports.getTimer = async (req, res) => {
   try {
@@ -28,7 +60,7 @@ exports.getTimer = async (req, res) => {
       ]
     });
     }
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -60,7 +92,7 @@ exports.updateConfig = async (req, res) => {
     );
 
     _emit(req, req.user.id, 'subathon-updated', timer);
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     console.error('updateConfig error:', err);
     res.status(500).json({ message: err.message });
@@ -75,10 +107,7 @@ exports.handleDonationTier = async (req, userId, amount) => {
     const addedSeconds = timer.getTierSeconds(amount);
     if (addedSeconds <= 0) return null;
 
-    let newVal = timer.currentSeconds + addedSeconds;
-    if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
-
-    timer.currentSeconds = newVal;
+    addSeconds(timer, addedSeconds);
     await timer.save();
 
     // FIX: sebelumnya pakai variabel `user` yang tidak pernah didefinisikan
@@ -87,7 +116,7 @@ exports.handleDonationTier = async (req, userId, amount) => {
 
     if (user?.overlayToken) {
       const channel = ably.channels.get(user.overlayToken);
-      await channel.publish('subathon-updated', timer);
+      await channel.publish('subathon-updated', serialize(timer));
       await channel.publish('donation-added-time', {
         amount,
         addedSeconds,
@@ -118,10 +147,9 @@ exports.handleDonationPaid = async (req, userId, amount) => { // ✅ req ditamba
     
     if (add <= 0) return null;
 
-    let newVal = timer.currentSeconds + add;
-    if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
-    timer.currentSeconds = newVal;
+    addSeconds(timer, add);
     await timer.save();
+    await _emit(req, userId, 'subathon-updated', timer);
 
     console.log(`✅ Fallback: Rp${amount.toLocaleString()} → +${formatSeconds(add)}`);
 
@@ -135,13 +163,16 @@ exports.handleDonationPaid = async (req, userId, amount) => { // ✅ req ditamba
 // POST /start, /pause, /reset, /addTime, /getPublic → SAMA PERSIS
 exports.start = async (req, res) => {
   try {
-    const timer = await Subathon.findOneAndUpdate(
-      { userId: req.user.id },
-      { $set: { isRunning: true, startedAt: new Date(), pausedAt: null } },
-      { new: true, upsert: true }
-    );
+    let timer = await Subathon.findOne({ userId: req.user.id });
+    if (!timer) timer = new Subathon({ userId: req.user.id });
+    if (!timer.isRunning) {
+      timer.isRunning = true;
+      timer.startedAt = new Date();
+      timer.pausedAt = null;
+      await timer.save();
+    }
     _emit(req, req.user.id, 'subathon-updated', timer);
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -149,14 +180,18 @@ exports.start = async (req, res) => {
 
 exports.pause = async (req, res) => {
   try {
-    const { currentSeconds } = req.body; // terima dari client
-    const timer = await Subathon.findOneAndUpdate(
-      { userId: req.user.id },
-      { $set: { isRunning: false, pausedAt: new Date(), currentSeconds } },
-      { new: true }
-    );
+    const timer = await Subathon.findOne({ userId: req.user.id });
+    if (!timer) return res.status(404).json({ message: 'Timer tidak ditemukan' });
+
+    // dihitung di server, nilai dari client diabaikan
+    if (timer.isRunning) {
+      timer.currentSeconds = liveSeconds(timer);
+      timer.isRunning = false;
+      timer.pausedAt = new Date();
+      await timer.save();
+    }
     _emit(req, req.user.id, 'subathon-updated', timer);
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -174,7 +209,7 @@ exports.reset = async (req, res) => {
     await timer.save();
 
     _emit(req, req.user.id, 'subathon-updated', timer);
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -188,13 +223,11 @@ exports.addTime = async (req, res) => {
     const timer = await Subathon.findOne({ userId: req.user.id });
     if (!timer) return res.status(404).json({ message: 'Timer tidak ditemukan' });
 
-    let newVal = timer.currentSeconds + Number(seconds);
-    if (timer.maxSeconds) newVal = Math.min(newVal, timer.maxSeconds);
-    timer.currentSeconds = newVal;
+    addSeconds(timer, Number(seconds));
     await timer.save();
 
     _emit(req, req.user.id, 'subathon-updated', timer);
-    res.json(timer);
+    res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -207,7 +240,7 @@ exports.getPublic = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'Not found' });
 
     const timer = await Subathon.findOne({ userId: user._id }).lean();
-    res.json(timer || {});
+    res.json(serialize(timer) || {});
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -219,7 +252,7 @@ const _emit = async (req, userId, event, data) => {
     const u = await User.findById(userId);
     if (u?.overlayToken) {
       const channel = ably.channels.get(u.overlayToken);
-      await channel.publish(event, data);
+      await channel.publish(event, serialize(data));
     }
   } catch (_) {}
 };
