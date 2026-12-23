@@ -2,9 +2,9 @@
 const express = require('express');
 const router = express.Router();
 const overlayCtrl = require('../controllers/overlayController');
+const { Donation, User, OverlaySetting } = require('../models');
 const authMiddleware = require('../middleware/authMiddleware');
 const ttsCtrl = require('../controllers/ttsController');
-const { audioUpload } = require('../middleware/multerConfig');
 const { proxyAudio } = require('../utils/proxyAudio');
 const upload = require('../middleware/audioUpload');
 
@@ -122,21 +122,23 @@ router.get('/recent-donations/:username', async (req, res) => {
 
 router.get('/leaderboard/:username', async (req, res) => {
   try {
-    const { username } = req.params;
-    const limit = parseInt(req.query.limit) || 5;
-
-    const user = await User.findOne({ username });
+    const user = await User.findOne({ username: req.params.username }).lean();
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const Donation = require('../models/donation');
+    const setting = await OverlaySetting.findOne({ userId: user._id, slot: 'A' }).lean();
+    const limit = parseInt(req.query.limit) || setting?.leaderboardLimit || 5;
+
+    const match = { userId: user._id, status: 'PAID' };
+    if (setting?.leaderboardPeriod === 'today') {
+      const offset = 7 * 60 * 60 * 1000; // WIB
+      const d = new Date(Date.now() + offset);
+      d.setUTCHours(0, 0, 0, 0);
+      match.createdAt = { $gte: new Date(d.getTime() - offset) };
+    }
 
     const donors = await Donation.aggregate([
-      { $match: { userId: user._id, status: 'PAID' } },
-      { $group: {
-        _id: '$donorName',
-        totalAmount: { $sum: '$amount' },
-        count: { $sum: 1 }
-      }},
+      { $match: match },
+      { $group: { _id: '$donorName', totalAmount: { $sum: '$amount' }, count: { $sum: 1 } } },
       { $sort: { totalAmount: -1 } },
       { $limit: limit },
       { $project: { _id: 0, donorName: '$_id', totalAmount: 1, count: 1 } }
