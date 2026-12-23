@@ -194,9 +194,10 @@ exports.leaderboard = async (req, res) => {
 
     // CEK HEADER: Jika yang minta adalah React (Axios), kirim JSON
     if (req.headers.accept && req.headers.accept.includes('application/json')) {
-      return res.json({
+     return res.json({
+        debug: { versi: 'filter-v2', period, sejak: match.createdAt?.$gte || null },
         donors,
-        settings: {
+        settings: { 
           leaderboardLimit: setting?.leaderboardLimit || 10,
           leaderboardTheme: setting?.leaderboardTheme || 'default',   // sesuaikan nama variabel "setting"
           leaderboardTitle: setting?.leaderboardTitle || 'Leaderboard',
