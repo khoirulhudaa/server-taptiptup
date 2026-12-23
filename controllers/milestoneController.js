@@ -195,6 +195,7 @@ exports.getMilestones = async (req, res) => {
         return [key, { period: m.period || 'alltime', periodSince: m.periodSince }];
       })
     ).values()];
+    if (!periodKeys.some(p => p.period === 'alltime')) periodKeys.push({ period: 'alltime' });
 
     const totals = {};
     await Promise.all(periodKeys.map(async ({ period, periodSince }) => {

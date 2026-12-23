@@ -1,4 +1,4 @@
-  // routers/midtransRouter.js
+// routers/midtransRouter.js
   const express = require('express');
   const router = express.Router();
   const midtransCtrl = require('../controllers/midtransController');
@@ -8,7 +8,6 @@
   const { User, OverlaySetting, Donation } = require('../models');
   const { donationQueue } = require('../utils/donationQueue');
   const { getDisplayDuration } = require('../utils/helpers');
-  const { default: mongoose } = require('mongoose');
   const { spawn } = require('child_process');
   const multer = require('multer');
   const path = require('path');
@@ -45,6 +44,13 @@
       cb(null, true);
     },
   })
+
+  // Hanya pemilik akun atau superAdmin
+  const canActFor = async (req, ownerId) => {
+    if (ownerId && String(ownerId) === String(req.user.id)) return true;
+    const me = await User.findById(req.user.id).select('role').lean();
+    return me?.role === 'superAdmin';
+  };
 
   // ─── Donasi ───────────────────────────────────────────────────────────────────
   router.post('/create-invoice', midtransCtrl.createDonation);
@@ -245,9 +251,16 @@
       mediaUrl, mediaType, startTime, donationItem
     } = req.body;
   
+    if (typeof targetUsername !== 'string') {
+      return res.status(400).json({ message: 'targetUsername tidak valid' });
+    }
+
     const streamer = await User.findOne({ username: targetUsername }).lean();
     if (!streamer?.overlayToken) {
       return res.status(404).json({ message: 'Streamer tidak ditemukan' });
+    }
+    if (!(await canActFor(req, streamer._id))) {
+      return res.status(403).json({ message: 'Tidak boleh mengirim test ke streamer lain' });
     }
   
     const payload = {
@@ -285,6 +298,9 @@
       }
   
       const streamer = donation.userId;
+      if (!(await canActFor(req, streamer?._id))) {
+        return res.status(403).json({ message: 'Donasi ini bukan milik kamu' });
+      }
       if (!streamer?.overlayToken) {
         return res.status(400).json({ message: 'Streamer tidak memiliki overlay token' });
       }
@@ -359,57 +375,6 @@
   router.post('/check-available', authMiddleware, midtransCtrl.checkAvailableBalance);
 
 
-
-  // Tambah sementara di midtransRouter.js atau overlayRouter.js
-  // HAPUS setelah dijalankan sekali!
-
-  router.post('/admin/fix-user-balance/:userId', async (req, res) => {
-    const { userId } = req.params;
-    const { Donation, User } = require('../models');
-
-    // Hitung ulang availableBalance dari donasi isAvailable = true
-    const result = await Donation.aggregate([
-      {
-        $match: {
-          userId: new mongoose.Types.ObjectId(userId),
-          status: 'PAID',
-          isAvailable: true,
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          total: {
-            $sum: {
-              $cond: [
-                { $gt: ['$streamerReceive', 0] },
-                '$streamerReceive',
-                '$amount'
-              ]
-            }
-          }
-        }
-      }
-    ]);
-
-    const correctAvailable = result[0]?.total || 0;
-    const user = await User.findById(userId);
-
-    // Pastikan tidak melebihi walletBalance
-    const finalAvailable = Math.min(correctAvailable, user.walletBalance);
-
-    await User.findByIdAndUpdate(userId, {
-      $set: { availableBalance: finalAvailable }
-    });
-
-    res.json({
-      userId,
-      walletBalance:        user.walletBalance,
-      computedAvailable:    correctAvailable,
-      finalAvailableSet:    finalAvailable,
-      pendingBalance:       user.walletBalance - finalAvailable,
-    });
-  });
 
   // GET /api/tiktok-resolve?url=https://vt.tiktok.com/ZSxHCHVqL/
   router.get('/tiktok-resolve', async (req, res) => {
