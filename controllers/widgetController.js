@@ -199,7 +199,7 @@ exports.leaderboard = async (req, res) => {
         donors,
         settings: { 
           leaderboardLimit: setting?.leaderboardLimit || 10,
-          leaderboardTheme: setting?.leaderboardTheme || 'default',   // sesuaikan nama variabel "setting"
+          leaderboardTheme: setting?.leaderboardTheme || 'default',   
           leaderboardTitle: setting?.leaderboardTitle || 'Leaderboard',
           leaderboardShowAmount: setting?.leaderboardShowAmount !== false
         }

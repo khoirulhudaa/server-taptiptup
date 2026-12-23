@@ -10,8 +10,7 @@ const upload = require('../middleware/audioUpload');
 
 
 // ========== TAMBAHKAN ini ==========
-const { rateLimitAuth, createRateLimit } = require('../middleware/rateLimit');
-const { Donation, User } = require('../models');
+const { createRateLimit } = require('../middleware/rateLimit');
 
 // Rate limit untuk upload (PUBLIK - IP saja)
 const rateLimitUpload = createRateLimit({
