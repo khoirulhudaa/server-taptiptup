@@ -106,6 +106,11 @@ const overlaySettingSchema = new mongoose.Schema(
     showLeaderboardOnDonate: { type: Boolean, default: false },
     giphyOnDonate:           { type: Boolean, default: false  },
     showRecentDonationsOnDonate: { type: Boolean, default: false }, 
+    supporterTheme: {
+      type: String,
+      enum: ['default', 'christmas', 'eid', 'newYear'],
+      default: 'default',
+    },
 
     // ── Media & Sound ───────────────────────────────────────────────────────
     mediaTriggers: { type: [mediaTriggerSchema], default: [] },

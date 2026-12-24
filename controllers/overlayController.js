@@ -91,7 +91,8 @@ exports.updateSettings = async (req, res) => {
       // Konfigurasi Halaman Donasi
       'showLeaderboardOnDonate',
       'giphyOnDonate',
-      'showRecentDonationsOnDonate'
+      'showRecentDonationsOnDonate',
+      'supporterTheme'
     ];
 
     const updateData = {};
