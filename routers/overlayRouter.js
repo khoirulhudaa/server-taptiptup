@@ -7,7 +7,6 @@ const authMiddleware = require('../middleware/authMiddleware');
 const ttsCtrl = require('../controllers/ttsController');
 const { proxyAudio } = require('../utils/proxyAudio');
 const upload = require('../middleware/audioUpload');
-const { User } = require('../models');
 
 // ========== TAMBAHKAN ini ==========
 const { createRateLimit } = require('../middleware/rateLimit');
