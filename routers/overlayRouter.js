@@ -7,7 +7,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 const ttsCtrl = require('../controllers/ttsController');
 const { proxyAudio } = require('../utils/proxyAudio');
 const upload = require('../middleware/audioUpload');
-
+const { User } = require('../models');
 
 // ========== TAMBAHKAN ini ==========
 const { createRateLimit } = require('../middleware/rateLimit');
@@ -92,6 +92,24 @@ router.post('/upload-audio', rateLimitUpload, upload.single('audio'), (req, res)
     });
   } catch (error) {
     res.status(500).json({ error: 'Upload gagal: ' + error.message });
+  }
+});
+
+router.get('/public-streamers', async (req, res) => {
+  try {
+    const filter = { role: { $nin: ['superAdmin', 'streamerSuper'] } };
+    const [streamers, total] = await Promise.all([
+      User.find(filter)
+        .select('username profilePicture -_id') // jangan kirim email / token
+        .sort({ createdAt: -1 })
+        .limit(12)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
+    res.json({ streamers, total });
+  } catch (err) {
+    console.error('[public-streamers]', err);
+    res.status(500).json({ message: 'Server Error' });
   }
 });
 
