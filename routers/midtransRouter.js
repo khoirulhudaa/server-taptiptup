@@ -142,7 +142,7 @@
   });
 
   // ─── Withdrawal (Streamer) ────────────────────────────────────────────────────
-  router.post('/withdraw', authMiddleware, midtransCtrl.withdrawRateLimiter, midtransCtrl.requestWithdrawal, midtransCtrl.requestWithdrawal);
+  router.post('/withdraw', authMiddleware, midtransCtrl.withdrawRateLimiter, midtransCtrl.requestWithdrawal);
   router.get('/withdraw/history', authMiddleware, rateLimitAuth, midtransCtrl.getWithdrawalHistory);
   router.patch('/withdraw/:id', authMiddleware, wdEdit.editRateLimiter, wdEdit.updateWithdrawal);
   router.delete('/withdraw/:id', authMiddleware, rateLimitAuth, wdEdit.deleteWithdrawal);

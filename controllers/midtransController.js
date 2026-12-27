@@ -131,6 +131,11 @@ const getDisplayDuration = (amount, overlaySetting) => {
 //   try {
 //     const streamer = await User.findById(userId);
 //     const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
+//     const slotA = await OverlaySetting.findOne({ userId, slot: 'A' });
+// const slotB = slotA?.activeSlot === 'B'
+//   ? await OverlaySetting.findOne({ userId, slot: 'B' })
+//   : null;
+// const overlaySetting = slotB || slotA || {};
 //     const feeBearer = overlaySetting.feeBearer || 'streamer'; 
 
 //     const percentFee = Math.round(nominal * 0.035); 
@@ -309,7 +314,18 @@ exports.createDonation = async (req, res) => {
     if (!streamer) {
       return res.status(404).json({ message: 'Streamer tidak ditemukan' });
     }
-    const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
+    // const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
+    const slotA = await OverlaySetting.findOne({ userId, slot: 'A' });
+    const slotB = slotA?.activeSlot === 'B'
+      ? await OverlaySetting.findOne({ userId, slot: 'B' })
+      : null;
+    const overlaySetting = slotB || slotA || {};
+        const min = overlaySetting.minDonate || 10000;
+        const max = overlaySetting.maxDonate || 10000000;
+        if (!Number.isFinite(nominal) || nominal < min || nominal > max) {
+          return res.status(400).json({ message: 'Nominal donasi di luar batas' });
+        }
+
     const feeBearer = overlaySetting.feeBearer || 'streamer';
 
     const { blocked: wordBlocked, filtered } = await filterMessage(userId, message);
@@ -673,7 +689,8 @@ exports.createDonation = async (req, res) => {
   
         console.log(`[FEE WEBHOOK] Nominal Input: Rp${nominalInput} | Streamer Terima: Rp${streamerReceive}`);
   
-        const availableAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+        const HOLD_DAYS = 3;
+        const availableAt = new Date(Date.now() + HOLD_DAYS * 24 * 60 * 60 * 1000);
   
         const milestones = ['10k', '50k', '100k', '500k', '1jt'];
         const milestoneUpdates = {};
@@ -810,88 +827,143 @@ exports.createDonation = async (req, res) => {
     return res.status(200).json({ message: 'OK' });
   };
 
-  exports.checkAvailableBalance = async (req, res) => {
+//   exports.checkAvailableBalance = async (req, res) => {
+//   try {
+    
+//     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    
+//     const pendingDonations = await Donation.find({
+//       status: 'PAID',
+//       isAvailable: false,
+//       availableAt: { $lte: new Date() }  
+//     }).populate('userId');
+
+//     console.log(`[CheckAvailableBalance] Menemukan ${pendingDonations.length} donasi yang akan tersedia`);
+
+//     for (const donation of pendingDonations) {
+//       const streamer = donation.userId;
+//       if (!streamer) continue;
+
+//       const receiveAmount = parseFloat(donation.streamerReceive || donation.amount);
+      
+      
+//       await User.findByIdAndUpdate(
+//         streamer._id,
+//         { $inc: { availableBalance: receiveAmount } }
+//       );
+
+      
+//       await Donation.findByIdAndUpdate(
+//         donation._id,
+//         { $set: { isAvailable: true } }
+//       );
+
+//       console.log(`[AvailableBalance] @${streamer.username} +Rp${receiveAmount} menjadi available`);
+//     }
+
+//     res.json({ 
+//       message: `Berhasil update ${pendingDonations.length} donasi`,
+//       count: pendingDonations.length
+//     });
+//   } catch (err) {
+//     console.error('[CheckAvailableBalance] Error:', err);
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+
+
+// exports.getAvailableBalance = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const user = await User.findById(userId);
+    
+//     //availableBalance dari donasi yang sudah expired 1 hari
+//     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    
+    
+//     const availableDonations = await Donation.aggregate([
+//       {
+//         $match: {
+//           userId: new mongoose.Types.ObjectId(userId),
+//           status: 'PAID',
+//           isAvailable: true
+//         }
+//       },
+//       {
+//         $group: {
+//           _id: null,
+//           total: { $sum: '$streamerReceive' }
+//         }
+//       }
+//     ]);
+
+//     const computedAvailable = availableDonations[0]?.total || 0;
+
+//     res.json({
+//       walletBalance: user.walletBalance,
+//       availableBalance: computedAvailable,  
+//       pendingBalance: user.walletBalance - computedAvailable
+//     });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+
+
+exports.checkAvailableBalance = async (req, res) => {
   try {
-    
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    
-    const pendingDonations = await Donation.find({
+    const due = await Donation.find({
       status: 'PAID',
       isAvailable: false,
-      availableAt: { $lte: new Date() }  
-    }).populate('userId');
+      availableAt: { $lte: new Date() },
+    }).select('_id userId').lean();
 
-    console.log(`[CheckAvailableBalance] Menemukan ${pendingDonations.length} donasi yang akan tersedia`);
+    let count = 0;
+    for (const item of due) {
+      let released = false;
+      await mongoose.connection.transaction(async (session) => {
+        released = false; // transaksi bisa diulang otomatis
+        const donation = await Donation.findOneAndUpdate(
+          { _id: item._id, status: 'PAID', isAvailable: false },
+          { $set: { isAvailable: true } },
+          { new: true, session }
+        );
+        if (!donation) return; // sudah diproses request lain
 
-    for (const donation of pendingDonations) {
-      const streamer = donation.userId;
-      if (!streamer) continue;
-
-      const receiveAmount = parseFloat(donation.streamerReceive || donation.amount);
-      
-      
-      await User.findByIdAndUpdate(
-        streamer._id,
-        { $inc: { availableBalance: receiveAmount } }
-      );
-
-      
-      await Donation.findByIdAndUpdate(
-        donation._id,
-        { $set: { isAvailable: true } }
-      );
-
-      console.log(`[AvailableBalance] @${streamer.username} +Rp${receiveAmount} menjadi available`);
+        await User.updateOne(
+          { _id: donation.userId },
+          { $inc: { availableBalance: Number(donation.streamerReceive || donation.amount) } },
+          { session }
+        );
+        released = true;
+      });
+      if (released) count++;
     }
 
-    res.json({ 
-      message: `Berhasil update ${pendingDonations.length} donasi`,
-      count: pendingDonations.length
-    });
+    res.json({ message: `Berhasil update ${count} donasi`, count });
   } catch (err) {
     console.error('[CheckAvailableBalance] Error:', err);
     res.status(500).json({ error: err.message });
   }
 };
 
-
 exports.getAvailableBalance = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const user = await User.findById(userId);
-    
-    //availableBalance dari donasi yang sudah expired 1 hari
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    
-    
-    const availableDonations = await Donation.aggregate([
-      {
-        $match: {
-          userId: new mongoose.Types.ObjectId(userId),
-          status: 'PAID',
-          isAvailable: true
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          total: { $sum: '$streamerReceive' }
-        }
-      }
-    ]);
+    const user = await User.findById(req.user.id).select('walletBalance availableBalance').lean();
+    if (!user) return res.status(404).json({ message: 'User tidak ditemukan' });
 
-    const computedAvailable = availableDonations[0]?.total || 0;
+    const wallet = user.walletBalance || 0;
+    const available = user.availableBalance || 0;
 
     res.json({
-      walletBalance: user.walletBalance,
-      availableBalance: computedAvailable,  
-      pendingBalance: user.walletBalance - computedAvailable
+      walletBalance: wallet,
+      availableBalance: available,
+      pendingBalance: Math.max(0, wallet - available),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
-
  
 exports.withdrawRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, 
@@ -950,6 +1022,25 @@ exports.requestWithdrawal = async (req, res) => {
     return res.status(400).json({ message: 'Kode Google Authenticator harus 6 digit angka' });
   }
 
+  const WITHDRAW_FEE = 4000;
+  const grossAmount = Number(amount);
+
+  if (!Number.isInteger(grossAmount) || grossAmount < 20000 || grossAmount > 10000000) {
+    return res.status(400).json({ message: 'Nominal harus Rp 20.000 sampai Rp 10.000.000' });
+  }
+  if (!channelCode || typeof accountNumber !== 'string' || !accountNumber.trim() || !accountName) {
+    return res.status(400).json({ message: 'Data rekening tidak lengkap' });
+  }
+  const netAmount = grossAmount - WITHDRAW_FEE;
+
+  const CHANNELS = {
+    BANK: ['BCA', 'BNI', 'MANDIRI', 'BRI', 'BSI', 'CIMB', 'PERMATA', 'BTN', 'DANAMON', 'MAYBANK', 'BJB'],
+    EWALLET: ['DANA', 'GOPAY', 'OVO', 'SHOPEEPAY', 'LINKAJA'],
+  };
+  if (!CHANNELS[paymentMethod || 'BANK']?.includes(channelCode)) {
+    return res.status(400).json({ message: 'Bank / e-wallet tidak valid' });
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -963,7 +1054,6 @@ exports.requestWithdrawal = async (req, res) => {
       return res.status(404).json({ message: 'User tidak ditemukan' });
     }
 
-    
     if (!user.twoFactorEnabled || !user.twoFactorSecret) {
       await session.abortTransaction();
       session.endSession();
@@ -1010,7 +1100,6 @@ exports.requestWithdrawal = async (req, res) => {
     ]).session(session);
 
     const todayTotal = todayWithdrawals[0]?.total || 0;
-    const grossAmount = parseFloat(amount);
 
     if (todayTotal + grossAmount > MAX_DAILY) {
       await session.abortTransaction();
@@ -1019,25 +1108,34 @@ exports.requestWithdrawal = async (req, res) => {
         message: `Batas penarikan harian Rp ${MAX_DAILY.toLocaleString('id-ID')} terlampaui. Sudah ditarik hari ini: Rp ${todayTotal.toLocaleString('id-ID')}`,
       });
     }
+    // const grossAmount = parseFloat(amount);
+
+    // if (todayTotal + grossAmount > MAX_DAILY) {
+    //   await session.abortTransaction();
+    //   session.endSession();
+    //   return res.status(400).json({
+    //     message: `Batas penarikan harian Rp ${MAX_DAILY.toLocaleString('id-ID')} terlampaui. Sudah ditarik hari ini: Rp ${todayTotal.toLocaleString('id-ID')}`,
+    //   });
+    // }
 
     
-    const WITHDRAW_FEE = 4000;
-    const MIN_WITHDRAW = 20000;
-    const MAX_WITHDRAW = 10000000;
+    // const WITHDRAW_FEE = 4000;
+    // const MIN_WITHDRAW = 20000;
+    // const MAX_WITHDRAW = 10000000;
 
-    if (!grossAmount || isNaN(grossAmount) || grossAmount <= 0)
-      return res.status(400).json({ message: 'Nominal tidak valid' });
-    if (grossAmount < MIN_WITHDRAW)
-      return res.status(400).json({ message: `Minimal penarikan Rp ${MIN_WITHDRAW.toLocaleString('id-ID')}` });
-    if (grossAmount > MAX_WITHDRAW)
-      return res.status(400).json({ message: `Maksimal penarikan Rp ${MAX_WITHDRAW.toLocaleString('id-ID')}` });
+    // if (!grossAmount || isNaN(grossAmount) || grossAmount <= 0)
+    //   return res.status(400).json({ message: 'Nominal tidak valid' });
+    // if (grossAmount < MIN_WITHDRAW)
+    //   return res.status(400).json({ message: `Minimal penarikan Rp ${MIN_WITHDRAW.toLocaleString('id-ID')}` });
+    // if (grossAmount > MAX_WITHDRAW)
+    //   return res.status(400).json({ message: `Maksimal penarikan Rp ${MAX_WITHDRAW.toLocaleString('id-ID')}` });
 
-    const netAmount = grossAmount - WITHDRAW_FEE;
-    if (netAmount <= 0)
-      return res.status(400).json({ message: 'Nominal terlalu kecil setelah fee' });
+    // const netAmount = grossAmount - WITHDRAW_FEE;
+    // if (netAmount <= 0)
+    //   return res.status(400).json({ message: 'Nominal terlalu kecil setelah fee' });
 
-    if (!channelCode || !accountNumber || !accountName)
-      return res.status(400).json({ message: 'Data rekening tidak lengkap' });
+    // if (!channelCode || !accountNumber || !accountName)
+    //   return res.status(400).json({ message: 'Data rekening tidak lengkap' });
 
     
     
@@ -1102,7 +1200,7 @@ exports.requestWithdrawal = async (req, res) => {
       channelCode,
       accountNumber,
       accountName,
-    });
+    }).catch((e) => console.error('[Telegram]', e.message));
 
     return res.json({
       message: 'Penarikan berhasil diajukan!',
@@ -1492,7 +1590,10 @@ exports.requestWithdrawal = async (req, res) => {
       const user = await User.findById(req.user.id);
       if (!user) return res.status(404).json({ message: 'User tidak ditemukan' });
 
-      
+      if (user.twoFactorEnabled) {
+        return res.status(400).json({ message: '2FA sudah aktif' });
+      }
+
       const secret = speakeasy.generateSecret({ name: `TTT Streamer (${user.email || user.username})` });
       user.twoFactorSecret = secret.base32;
       user.twoFactorEnabled = false; 
