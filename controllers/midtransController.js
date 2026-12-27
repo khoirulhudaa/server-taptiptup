@@ -10,6 +10,7 @@ const { sendWithdrawalNotification } = require('../utils/telegramNotification');
 const { checkYouTubeVideo } = require('../utils/checkYoutube');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
+const { sendDonationToDiscord } = require('../utils/discordWebhook');
 require('dotenv').config();
 const rateLimit = require('express-rate-limit');
 const Ably = require('ably');
@@ -721,6 +722,8 @@ exports.createDonation = async (req, res) => {
         await session.commitTransaction();
         committed = true;
         session.endSession();
+
+        const discordTask = sendDonationToDiscord(dataDonasi);
   
         // ==================== KIRIM NOTIFIKASI (dulu Socket.io, sekarang Ably) ====================
         if (streamer?.overlayToken) {
@@ -804,6 +807,8 @@ exports.createDonation = async (req, res) => {
         } catch (subErr) {
           console.error('[Webhook] Subathon error:', subErr.message);
         }
+
+        await discordTask;
   
       } catch (err) {
         if (!committed) {
