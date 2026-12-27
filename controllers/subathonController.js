@@ -99,8 +99,6 @@ exports.updateConfig = async (req, res) => {
   }
 };
 
-exports.handleDonationTier = async (req, userId, amount) => {
-  try {
     const timer = await Subathon.findOne({ userId });
     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
 
@@ -132,28 +130,61 @@ exports.handleDonationTier = async (req, userId, amount) => {
 };
 
 // **FINAL: handleDonationPaid (FIXED)**
-exports.handleDonationPaid = async (req, userId, amount) => { // ✅ req ditambah
-  try {
-    // 1. Coba tier exact match DULU
-    const tierResult = await exports.handleDonationTier(req, userId, amount);
-    if (tierResult) return tierResult;
+// exports.handleDonationPaid = async (req, userId, amount) => { // ✅ req ditambah
+//   try {
+//     // 1. Coba tier exact match DULU
+//     const tierResult = await exports.handleDonationTier(req, userId, amount);
+//     if (tierResult) return tierResult;
     
-    // 2. Fallback sistem lama
+//     // 2. Fallback sistem lama
+//     const timer = await Subathon.findOne({ userId });
+//     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
+
+//     const units = Math.floor(amount / (timer.addPerAmount || 10000));
+//     const add = units * (timer.addSecondsPerAmount || 60);
+    
+//     if (add <= 0) return null;
+
+//     addSeconds(timer, add);
+//     await timer.save();
+//     await _emit(req, userId, 'subathon-updated', timer);
+
+//     console.log(`✅ Fallback: Rp${amount.toLocaleString()} → +${formatSeconds(add)}`);
+
+//     return { timer, added: add, fallback: true };
+//   } catch (err) {
+//     console.error('handleDonationPaid:', err);
+//     return null;
+//   }
+// };
+
+// Tambah waktu subathon dari donasi yang sudah dibayar (sistem kelipatan tier)
+exports.handleDonationPaid = async (req, userId, amount) => {
+  try {
     const timer = await Subathon.findOne({ userId });
     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
 
-    const units = Math.floor(amount / (timer.addPerAmount || 10000));
-    const add = units * (timer.addSecondsPerAmount || 60);
-    
-    if (add <= 0) return null;
+    // Hitungan kelipatan ada di model (getTierSeconds)
+    const addedSeconds = timer.getTierSeconds(Number(amount));
+    if (addedSeconds <= 0) return null;
 
-    addSeconds(timer, add);
+    addSeconds(timer, addedSeconds);
     await timer.save();
-    await _emit(req, userId, 'subathon-updated', timer);
 
-    console.log(`✅ Fallback: Rp${amount.toLocaleString()} → +${formatSeconds(add)}`);
+    const { User } = require('../models');
+    const user = await User.findById(userId).select('overlayToken').lean();
 
-    return { timer, added: add, fallback: true };
+    if (user?.overlayToken) {
+      const channel = ably.channels.get(user.overlayToken);
+      await channel.publish('subathon-updated', serialize(timer));
+      await channel.publish('donation-added-time', {
+        amount,
+        addedSeconds,
+        message: `+${formatSeconds(addedSeconds)}`,
+      });
+    }
+
+    return { timer, addedSeconds, tierAmount: amount };
   } catch (err) {
     console.error('handleDonationPaid:', err);
     return null;

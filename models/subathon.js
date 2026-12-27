@@ -28,16 +28,40 @@ const subathonSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // **BARU: Hitung detik dari tier**
+// subathonSchema.methods.getTierSeconds = function(amount) {
+//   if (!this.autoAddEnabled || !this.durationTiers?.length) return 0;
+  
+//   // Cari tier yang cocok (exact match)
+//   const tier = this.durationTiers.find(t => t.amount === amount);
+//   if (tier) {
+//     return (tier.hours * 3600) + (tier.minutes * 60) + tier.seconds;
+//   }
+  
+//   return 0;
+// };
+
+// Pecah nominal dari tier terbesar ke terkecil, tiap tier dikalikan
 subathonSchema.methods.getTierSeconds = function(amount) {
   if (!this.autoAddEnabled || !this.durationTiers?.length) return 0;
-  
-  // Cari tier yang cocok (exact match)
-  const tier = this.durationTiers.find(t => t.amount === amount);
-  if (tier) {
-    return (tier.hours * 3600) + (tier.minutes * 60) + tier.seconds;
+
+  const tiers = this.durationTiers
+    .filter(t => t.amount > 0)
+    .map(t => ({
+      amount: t.amount,
+      seconds: (t.hours || 0) * 3600 + (t.minutes || 0) * 60 + (t.seconds || 0),
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  let sisa = Number(amount);
+  let total = 0;
+
+  for (const t of tiers) {
+    const kali = Math.floor(sisa / t.amount);
+    total += kali * t.seconds;
+    sisa -= kali * t.amount;
   }
-  
-  return 0;
+
+  return total;
 };
 
 module.exports = mongoose.model('Subathon', subathonSchema);
