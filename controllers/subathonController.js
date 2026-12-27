@@ -99,6 +99,8 @@ exports.updateConfig = async (req, res) => {
   }
 };
 
+exports.handleDonationTier = async (req, userId, amount) => {
+  try {
     const timer = await Subathon.findOne({ userId });
     if (!timer || !timer.isRunning || !timer.autoAddEnabled) return null;
 
