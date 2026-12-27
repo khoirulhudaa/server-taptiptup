@@ -45,6 +45,8 @@
     },
   })
 
+  const wdEdit = require('../controllers/withdrawalEditController');
+
   // Hanya pemilik akun atau superAdmin
   const canActFor = async (req, ownerId) => {
     if (ownerId && String(ownerId) === String(req.user.id)) return true;
@@ -142,6 +144,8 @@
   // ─── Withdrawal (Streamer) ────────────────────────────────────────────────────
   router.post('/withdraw', authMiddleware, midtransCtrl.withdrawRateLimiter, midtransCtrl.requestWithdrawal, midtransCtrl.requestWithdrawal);
   router.get('/withdraw/history', authMiddleware, rateLimitAuth, midtransCtrl.getWithdrawalHistory);
+  router.patch('/withdraw/:id', authMiddleware, wdEdit.editRateLimiter, wdEdit.updateWithdrawal);
+  router.delete('/withdraw/:id', authMiddleware, rateLimitAuth, wdEdit.deleteWithdrawal);
   router.get('/mediashare/shortcut/:token/:action', rateLimitAuth, async (req, res) => {
     const { token, action } = req.params;
     const volume = req.query.volume ? Number(req.query.volume) : undefined;

@@ -1223,42 +1223,19 @@ exports.requestWithdrawal = async (req, res) => {
         return res.status(400).json({ message: `Withdrawal sudah berstatus ${withdrawal.status}` });
       }
 
+      // ✅ TAMBAHAN: tidak bisa di-approve selama streamer masih bisa edit/hapus
+      if (status === 'COMPLETED' && Date.now() - withdrawal.createdAt.getTime() < 30 * 60 * 1000) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({ message: 'Tunggu 30 menit, penarikan masih bisa diubah streamer' });
+      }
+
       withdrawal.status = status;
       withdrawal.note = note || null;
       await withdrawal.save({ session });
 
       const streamer = withdrawal.userId;
       const io = req.app.get('socketio');
-
-      // if (status === 'COMPLETED') {
-      //   if (io && streamer?.overlayToken) {
-      //     io.to(streamer.overlayToken).emit('withdrawal-update', {
-      //       status: 'COMPLETED',
-      //       amount: withdrawal.amount,
-      //       channelCode: withdrawal.channelCode,
-      //       accountNumber: withdrawal.accountNumber,
-      //       message: `Penarikan Rp ${Number(withdrawal.amount).toLocaleString('id-ID')} telah berhasil ditransfer ke rekening kamu!`,
-      //     });
-      //   }
-      // } else if (status === 'FAILED') {
-      //   const refundAmount = parseFloat(withdrawal.amount) + 0;
-
-      //   if (streamer) {
-      //     await User.findByIdAndUpdate(
-      //       streamer._id,
-      //       { $inc: { walletBalance: refundAmount } },
-      //       { session }
-      //     );
-      //   }
-
-      //   if (io && streamer?.overlayToken) {
-      //     io.to(streamer.overlayToken).emit('withdrawal-update', {
-      //       status: 'FAILED',
-      //       amount: withdrawal.amount,
-      //       message: `Penarikan ditolak. Rp ${Number(refundAmount).toLocaleString('id-ID')} (termasuk fee) dikembalikan ke saldo kamu.${note ? ` Alasan: ${note}` : ''}`,
-      //     });
-      //   }
-      // }
 
       if (status === 'COMPLETED') {
         if (streamer?.overlayToken) {
@@ -1277,7 +1254,7 @@ exports.requestWithdrawal = async (req, res) => {
         if (streamer) {
           await User.findByIdAndUpdate(
             streamer._id,
-            { $inc: { walletBalance: refundAmount } },
+            { $inc: { walletBalance: refundAmount, availableBalance: refundAmount } },
             { session }
           );
         }
