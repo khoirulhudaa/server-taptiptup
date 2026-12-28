@@ -104,6 +104,7 @@ const userSchema = new mongoose.Schema(
     twoFactorEnabled: { type: Boolean, default: false },
     twoFactorSecret: { type: String },
     googleId: { type: String, unique: true, sparse: true }, // jangan diberi default
+    obsLiveAt: { type: Date, default: null }, // terakhir OBS melapor live
   },
   { timestamps: true }
 );

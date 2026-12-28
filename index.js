@@ -62,6 +62,7 @@ const streamerManageRoutes  = require('./routers/streamerManagerRouter');
 const disbursementRouter    = require('./routers/disbursementRouter');
 const dokuPaymentRouter     = require('./routers/dokuPaymentRouter');
 const marqueeRoutes         = require('./routers/marqueeRouter');
+const streamRoutes = require('./routers/streamRouter');
 const ipBlacklistRoutes     = require('./routers/ipBlacklistRoute');
 const dcAPI     = require('./routers/integrationRouter');
 
@@ -91,6 +92,7 @@ app.use('/api/milestones', milestoneRoutes);
 app.use('/api/banned-words', bannedWordRoutes);
 app.use('/api/donations', donationRoutes);
 app.use('/api/streamers', streamerRoutes);
+app.use('/api/stream', streamRoutes);
 app.use('/widget', widgetRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/announcements', announcementRoutes);
