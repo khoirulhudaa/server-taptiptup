@@ -755,10 +755,12 @@ exports.googleCallback = async (req, res) => {
     );
     const { tokens } = await oauth.getToken(code);
     req.body = { credential: tokens.id_token };
-  } catch (err) {
-    console.error('GOOGLE_CALLBACK_ERROR:', err.response?.data || err.message);
-    return res.status(401).json({ message: 'Login Google gagal, silakan ulangi' });
-  }
+    } catch (err) {
+      const data = err.response?.data;
+      const reason = data ? `${data.error}: ${data.error_description}` : err.message;
+      console.error('GOOGLE_CALLBACK_ERROR:', reason);
+      return res.status(401).json({ message: `Login Google gagal (${reason})` });
+    }
 
   return exports.googleAuth(req, res);
 };
