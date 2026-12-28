@@ -103,6 +103,7 @@ const userSchema = new mongoose.Schema(
     },
     twoFactorEnabled: { type: Boolean, default: false },
     twoFactorSecret: { type: String },
+    googleId: { type: String, unique: true, sparse: true }, // jangan diberi default
   },
   { timestamps: true }
 );

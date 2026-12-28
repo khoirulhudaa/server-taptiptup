@@ -20,10 +20,11 @@ router.post('/verify-pin', rateLimitAuthBasic, authCtrl.verifyPin);
 router.post('/forgot-password', rateLimitAuthBasic, authCtrl.forgotPassword);
 router.post('/reset-password', rateLimitAuthBasic, authCtrl.resetPassword);
 router.post('/verify-security-pin', rateLimitAuthBasic, authCtrl.verifySecurityPin); // baru
+router.post('/google', rateLimitAuthBasic, authCtrl.googleAuth);
+router.post('/google/callback', rateLimitAuthBasic, authCtrl.googleCallback); // baru
 router.put('/change-pin', authMiddleware, authCtrl.changePin);
 router.put('/regenerate-overlay-token', authMiddleware, rateLimitAuth, authCtrl.regenerateOverlayToken);
 router.delete('/delete-account', authMiddleware, rateLimitAuthBasic, authCtrl.deleteAccount);
-
 // Yang sudah login
 router.put('/profile', authMiddleware, rateLimitAuth, authCtrl.updateProfile);
 router.put('/change-password', authMiddleware, rateLimitAuth, authCtrl.changePassword);
