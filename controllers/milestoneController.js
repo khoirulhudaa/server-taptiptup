@@ -236,6 +236,9 @@ exports.getMilestones = async (req, res) => {
 exports.upsertMilestones = async (req, res) => {
   const { milestones } = req.body; // array
   try {
+    if (!Array.isArray(milestones) || milestones.length > 4) {
+      return res.status(400).json({ message: 'Maksimal 4 milestone' });
+    }
     await Milestone.deleteMany({ userId: req.user.id });
     const docs = milestones.map((m, i) => ({ ...m, userId: req.user.id, order: i }));
     const created = await Milestone.insertMany(docs);
