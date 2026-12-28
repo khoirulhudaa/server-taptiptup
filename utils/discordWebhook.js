@@ -15,30 +15,21 @@ const clean = (text, max = 1024) => {
 };
 
 const buildDonationPayload = (donation) => {
-  const isSong = Boolean(donation.songData?.videoId);
-  const fields = [
-    { name: 'Donatur', value: clean(donation.donorName || 'Anonim', 256), inline: true },
-    { name: 'Nominal', value: `Rp ${Number(donation.amount).toLocaleString('id-ID')}`, inline: true },
-  ];
+  const name = clean(donation.donorName || 'Anonim', 80);
+  const amount = Number(donation.amount).toLocaleString('id-ID');
 
-  if (isSong) {
-    fields.push({ name: 'Request Lagu', value: clean(donation.songData.title), inline: false });
-  } else {
-    const message = donation.message || (donation.voiceUrl ? '🎙️ Pesan suara' : '');
-    fields.push({ name: 'Pesan Dukungan', value: clean(message), inline: false });
-  }
+  const message = donation.songData?.videoId
+    ? `🎵 ${donation.songData.title}`
+    : donation.message || (donation.voiceUrl ? '🎙️ Pesan suara' : '');
 
   return {
-    username: 'Notifikasi Donasi',
-    ...(process.env.DISCORD_AVATAR_URL && { avatar_url: process.env.DISCORD_AVATAR_URL }),
-    content: '🎉 *Ada dukungan baru masuk!*',
-    allowed_mentions: { parse: [] }, // @everyone dari donatur tidak nge-ping
+    username: 'taptiptup.web.id',
+    avatar_url: 'https://taptiptup.web.id/logoNew.png',
+    allowed_mentions: { parse: [] },
     embeds: [{
-      title: '💰 Donasi Baru Diterima!',
-      color: 5763719,
-      fields,
-      footer: { text: 'TapTipTup' },
-      timestamp: new Date().toISOString(),
+      title: `Terimakasih ${amount} nya ${name} pesan :`,
+      description: clean(message, 2000),
+      color: 0x3b82f6, // border kiri biru
     }],
   };
 };
