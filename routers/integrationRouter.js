@@ -77,7 +77,7 @@ router.post('/discord/test', authMiddleware, testLimiter, handle(async (req, res
 
   try {
     await postToDiscord(doc.webhookUrl, buildDonationPayload({
-      donorName: 'Budi Santoso (TES)',
+      donorName: 'Jhon Doe (TES)',
       amount: 50000,
       message: 'Semangat terus live streaming-nya bang!',
     }));
