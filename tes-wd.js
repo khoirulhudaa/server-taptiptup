@@ -1,7 +1,12 @@
-const { postToDiscord } = require('./utils/discordWebhook');
-
 require('dotenv').config();
+const { notifyWithdrawal } = require('./utils/discordWithdrawalNotification');
 
-postToDiscord(process.env.DISCORD_WD_WEBHOOK_URL, { content: 'Tes notif WD' })
-  .then(() => console.log('BERHASIL'))
-  .catch((e) => console.log(e.response?.status, e.response?.data || e.message));
+notifyWithdrawal('REQUEST', {
+  userId: { username: 'tes' },
+  amount: 20000,
+  paymentMethod: 'BANK',
+  channelCode: 'BCA',
+  accountNumber: '123456',
+  accountName: 'Tes',
+  midtransReference: 'tes-001',
+}).then(() => console.log('selesai'));
