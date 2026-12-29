@@ -1,11 +1,16 @@
 require('dotenv').config();
 const { notifyWithdrawal } = require('./utils/discordWithdrawalNotification');
 
-notifyWithdrawal('REQUEST', {
+const wd = {
   userId: { username: 'tes' },
   amount: 20000,
-  paymentMethod: 'BANK',
   channelCode: 'BCA',
   accountNumber: '123456',
   accountName: 'Tes',
-}).then(() => console.log('selesai'));
+};
+
+(async () => {
+  for (const type of ['REQUEST', 'ACCEPT', 'REJECT']) {
+    await notifyWithdrawal(type, wd);
+  }
+})();

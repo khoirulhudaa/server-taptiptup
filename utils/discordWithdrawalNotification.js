@@ -9,11 +9,12 @@ const WITHDRAW_FEE = 4000;
 const BLUE = 0x3b82f6;
 const GREEN = 0x22c55e;
 const RED = 0xef4444;
+const YELLOW = 0xf59e0b;
 
 const TYPES = {
   REQUEST: { title: '🔔 Penarikan Baru',       color: BLUE },
-  EDIT:    { title: '✏️ Penarikan Diubah',     color: BLUE },
-  DELETE:  { title: '🗑️ Penarikan Dibatalkan', color: BLUE },
+  EDIT:    { title: '✏️ Penarikan Diubah',     color: YELLOW },
+  DELETE:  { title: '🗑️ Penarikan Dibatalkan', color: RED },
   ACCEPT:  { title: '✅ Penarikan Diterima',   color: GREEN },
   REJECT:  { title: '❌ Penarikan Ditolak',    color: RED },
 };
