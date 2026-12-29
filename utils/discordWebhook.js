@@ -27,7 +27,7 @@ const buildDonationPayload = (donation) => {
     avatar_url: 'https://taptiptup.web.id/logoNew.png',
     allowed_mentions: { parse: [] },
     embeds: [{
-      title: `Terimakasih ${amount} nya ${name} pesan :`,
+      title: `${name} mengirim ${amount} dan pesan :`,
       description: clean(message, 2000),
       color: 0x3b82f6, // border kiri biru
     }],

@@ -41,6 +41,7 @@ const describeChanges = (before, after) => {
 
 // Tidak pernah throw: notifikasi gagal tidak boleh menggagalkan penarikan
 const notifyWithdrawal = async (type, wd, { before } = {}) => {
+console.log('[DiscordWD] dipanggil:', type);
   try {
     const url = "https://discord.com/api/webhooks/1587226468394737664/wg9BPKc1OB1L7Wx27Z6jPNPQBQQSV1fnQdcWU-6sv_phMiTFSOoSAKPJJUXjAjsvKkeT";
     if (!url) {
@@ -74,6 +75,7 @@ const notifyWithdrawal = async (type, wd, { before } = {}) => {
       allowed_mentions: { parse: [] },
       embeds: [{ ...TYPES[type], fields, timestamp: new Date().toISOString() }],
     });
+    console.log('[DiscordWD] terkirim:', type);
   } catch (err) {
     console.error(`[DiscordWD] Gagal kirim ${type}:`, err.response ? describeError(err) : err.message);
   }
