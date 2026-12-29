@@ -56,11 +56,13 @@ const notifyWithdrawal = async (type, wd, { before, fee = WITHDRAW_FEE } = {}) =
     const refunded = type === 'DELETE' || type === 'REJECT';
     const label = refunded ? 'Kembali ke saldo' : type === 'ACCEPT' ? 'Sudah ditransfer' : 'Transfer';
 
+    const number = String(wd.accountNumber ?? '').replace(/`/g, '').slice(0, 50) || '-';
+
     const lines = [
-      `${label}: **${rupiah(refunded ? wd.amount : wd.amount - fee)}**`,
-      `**${clean(wd.channelCode)}** · ${clean(wd.accountName)}`,
-      code(wd.accountNumber),
-      `@${clean(username)} · tarik ${rupiah(wd.amount)} · fee ${rupiah(fee)}`,
+    `${label}: **${rupiah(refunded ? wd.amount : wd.amount - fee)}**`,
+    `**${clean(wd.channelCode)}** · ${clean(wd.accountName)}`,
+    `\`${number}\` - @${clean(username)}`,
+    `tarik ${rupiah(wd.amount)} · fee ${rupiah(fee)}`,
     ];
 
     if (type === 'EDIT' && before) {
