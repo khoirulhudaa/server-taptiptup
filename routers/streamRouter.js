@@ -26,9 +26,11 @@ router.post('/obs', async (req, res) => {
 
 // Dipanggil dashboard
 router.get('/status', auth, async (req, res) => {
+  console.log('[status] req.user =', req.user); 
   try {
     const user = await User.findById(req.user.id).select('obsLiveAt').lean();
     const isLive = Boolean(user?.obsLiveAt) && Date.now() - user.obsLiveAt.getTime() < TIMEOUT;
+    console.log('[status] obsLiveAt =', user?.obsLiveAt);
     res.json({ isLive });
   } catch (err) {
     console.error('[Stream] status:', err.message);
