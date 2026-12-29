@@ -6,7 +6,8 @@ const { Donation, Withdrawal, User, OverlaySetting, Poll, AuditLog, IpBlacklist 
 const { filterMessage } = require('./bannedWordController');
 const subathonCtrl = require('./subathonController');
 const { donationQueue } = require('../utils/donationQueue');
-const { sendWithdrawalNotification } = require('../utils/telegramNotification');
+// const { sendWithdrawalNotification } = require('../utils/telegramNotification');
+const { notifyWithdrawal } = require('../utils/discordWithdrawalNotification');
 const { checkYouTubeVideo } = require('../utils/checkYoutube');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
@@ -1206,14 +1207,16 @@ exports.requestWithdrawal = async (req, res) => {
     session.endSession();
 
     
-    await sendWithdrawalNotification({
-      username: user.username,
-      amount: netAmount,
-      paymentMethod: paymentMethod || 'BANK',
-      channelCode,
-      accountNumber,
-      accountName,
-    }).catch((e) => console.error('[Telegram]', e.message));
+    // await sendWithdrawalNotification({
+    //   username: user.username,
+    //   amount: netAmount,
+    //   paymentMethod: paymentMethod || 'BANK',
+    //   channelCode,
+    //   accountNumber,
+    //   accountName,
+    // }).catch((e) => console.error('[Telegram]', e.message));
+
+    await notifyWithdrawal('REQUEST', withdrawal);
 
     return res.json({
       message: 'Penarikan berhasil diajukan!',
@@ -1382,6 +1385,8 @@ exports.requestWithdrawal = async (req, res) => {
 
       await session.commitTransaction();
       session.endSession();
+
+      await notifyWithdrawal(status === 'COMPLETED' ? 'ACCEPT' : 'REJECT', withdrawal);
 
       res.json({ message: `Withdrawal berhasil diupdate ke ${status}` });
 

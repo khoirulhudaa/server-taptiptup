@@ -1,7 +1,31 @@
 const mongoose = require('mongoose');
 const { Withdrawal, User } = require('../models');
 const { dokuRequest } = require('../utils/doku');
-const { sendWithdrawalNotification } = require('../utils/telegramNotification');
+const { notifyWithdrawal } = require('../utils/discordWithdrawalNotification');
+const { publishToOverlay } = require('../utils/ablyPublish');
+
+const DOKU_FEE = 1500;
+
+// Hanya bisa mengubah yang masih PENDING, jadi refund cuma sekali
+const settle = async (filter, status, extra = {}) => {
+  let wd;
+  await mongoose.connection.transaction(async (session) => {
+    wd = await Withdrawal.findOneAndUpdate(
+      { ...filter, status: 'PENDING' },
+      { $set: { status, ...extra } },
+      { new: true, session }
+    );
+    if (wd && status === 'FAILED') {
+      await User.updateOne(
+        { _id: wd.userId },
+        { $inc: { availableBalance: wd.amount, walletBalance: wd.amount } },
+        { session }
+      );
+    }
+  });
+  if (wd) await notifyWithdrawal(status === 'COMPLETED' ? 'ACCEPT' : 'REJECT', wd, { fee: DOKU_FEE });
+  return wd;
+};
 
 // ── Map channelCode ke kode bank Doku ────────────────────────────────────────
 const BANK_CODE_MAP = {
@@ -27,7 +51,7 @@ exports.requestWithdrawal = async (req, res) => {
     return res.status(401).json({ message: 'PIN yang kamu masukkan salah' });
   }
 
-  const WITHDRAW_FEE = 1500;
+  const WITHDRAW_FEE = DOKU_FEE;
   const grossAmount = parseFloat(amount);
   const netAmount = grossAmount - WITHDRAW_FEE;
 
@@ -148,14 +172,7 @@ exports.requestWithdrawal = async (req, res) => {
       });
     }
 
-    await sendWithdrawalNotification({
-      username: user.username,
-      amount: netAmount,
-      paymentMethod: paymentMethod || 'BANK',
-      channelCode,
-      accountNumber,
-      accountName,
-    });
+    await notifyWithdrawal('REQUEST', withdrawal, { fee: DOKU_FEE });
 
     return res.json({
       message: '✅ Penarikan berhasil diajukan!',
@@ -177,7 +194,7 @@ exports.checkDisbursementStatus = async (req, res) => {
   const { referenceNo } = req.params;
 
   try {
-    const withdrawal = await Withdrawal.findOne({
+    let withdrawal = await Withdrawal.findOne({
       midtransReference: referenceNo,
       userId: req.user.id,
     });
@@ -196,10 +213,13 @@ exports.checkDisbursementStatus = async (req, res) => {
 
         const dokuStatus = dokuRes?.transfer_detail?.status;
 
-        if (dokuStatus === 'SUCCESS' && withdrawal.status !== 'COMPLETED') {
-          withdrawal.status = 'COMPLETED';
-          withdrawal.dokuStatus = dokuStatus;
-          await withdrawal.save();
+        if (dokuStatus === 'SUCCESS' || dokuStatus === 'FAILED') {
+          const updated = await settle(
+            { _id: withdrawal._id },
+            dokuStatus === 'SUCCESS' ? 'COMPLETED' : 'FAILED',
+            { dokuStatus }
+          );
+          if (updated) withdrawal = updated;
         } else if (dokuStatus === 'FAILED' && withdrawal.status !== 'FAILED') {
           withdrawal.status = 'FAILED';
           withdrawal.dokuStatus = dokuStatus;
@@ -238,48 +258,25 @@ exports.dokuWebhook = async (req, res) => {
       return res.status(400).json({ message: 'Invalid payload' });
     }
 
-    const withdrawal = await Withdrawal.findOne({ midtransReference: referenceNo }).populate('userId');
-    if (!withdrawal) {
-      return res.status(404).json({ message: 'Withdrawal tidak ditemukan' });
-    }
-
-    if (status === 'SUCCESS' && withdrawal.status !== 'COMPLETED') {
-      withdrawal.status = 'COMPLETED';
-      withdrawal.dokuStatus = status;
-      await withdrawal.save();
-
-      // Notify streamer via socket
-      const io = req.app.get('socketio');
-      const streamer = withdrawal.userId;
-      if (io && streamer?.overlayToken) {
-        io.to(streamer.overlayToken).emit('withdrawal-update', {
-          status: 'COMPLETED',
-          amount: withdrawal.amount,
-          message: `Penarikan Rp ${Number(withdrawal.amount).toLocaleString('id-ID')} berhasil ditransfer!`,
-        });
-      }
-    } else if (status === 'FAILED' && withdrawal.status !== 'FAILED') {
-      withdrawal.status = 'FAILED';
-      withdrawal.dokuStatus = status;
-      withdrawal.note = transfer_detail?.failure_reason || 'Gagal dari Doku';
-      await withdrawal.save();
-
-      // Kembalikan saldo
-      await User.findByIdAndUpdate(withdrawal.userId._id, {
-        $inc: {
-          availableBalance: withdrawal.amount,
-          walletBalance: withdrawal.amount,
+    if (status === 'SUCCESS' || status === 'FAILED') {
+      const wd = await settle(
+        { midtransReference: referenceNo },
+        status === 'SUCCESS' ? 'COMPLETED' : 'FAILED',
+        {
+          dokuStatus: status,
+          ...(status === 'FAILED' && { note: transfer_detail?.failure_reason || 'Gagal dari Doku' }),
         }
-      });
+      );
 
-      const io = req.app.get('socketio');
-      const streamer = withdrawal.userId;
-      if (io && streamer?.overlayToken) {
-        io.to(streamer.overlayToken).emit('withdrawal-update', {
-          status: 'FAILED',
-          amount: withdrawal.amount,
-          message: `Penarikan gagal. Saldo Rp ${Number(withdrawal.amount).toLocaleString('id-ID')} dikembalikan.`,
-        });
+      if (wd) {
+        const streamer = await User.findById(wd.userId).select('overlayToken').lean();
+        if (streamer?.overlayToken) {
+          await publishToOverlay(streamer.overlayToken, 'withdrawal-update', {
+            status: wd.status,
+            amount: wd.amount,
+            message: wd.status === 'COMPLETED' ? 'Penarikan berhasil ditransfer!' : 'Penarikan gagal, saldo dikembalikan.',
+          });
+        }
       }
     }
 

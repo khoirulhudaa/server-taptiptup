@@ -3,10 +3,11 @@ const mongoose = require('mongoose');
 const speakeasy = require('speakeasy');
 const rateLimit = require('express-rate-limit');
 const { Withdrawal, User, AuditLog } = require('../models');
-const { sendWithdrawalNotification } = require('../utils/telegramNotification');
+// const { sendWithdrawalNotification } = require('../utils/telegramNotification');
+const { notifyWithdrawal } = require('../utils/discordWithdrawalNotification');
 
 const EDIT_WINDOW_MS = 30 * 60 * 1000;
-const WITHDRAW_FEE = 4000;
+// const WITHDRAW_FEE = 4000;
 const MIN_WITHDRAW = 20000;
 const MAX_WITHDRAW = 10000000;
 const MAX_DAILY = 10000000;
@@ -39,21 +40,21 @@ const audit = (req, action, details, session) =>
   }], { session });
 
 // Gagal kirim notifikasi tidak boleh menggagalkan transaksi yang sudah tersimpan
-const notify = async (userId, wd, label) => {
-  try {
-    const user = await User.findById(userId).select('username').lean();
-    await sendWithdrawalNotification({
-      username: user?.username,
-      amount: wd.amount - WITHDRAW_FEE,
-      paymentMethod: wd.paymentMethod,
-      channelCode: wd.channelCode,
-      accountNumber: wd.accountNumber,
-      accountName: `${wd.accountName} (${label})`,
-    });
-  } catch (err) {
-    console.error('[withdrawNotify]', err.message);
-  }
-};
+// const notify = async (userId, wd, label) => {
+//   try {
+//     const user = await User.findById(userId).select('username').lean();
+//     await sendWithdrawalNotification({
+//       username: user?.username,
+//       amount: wd.amount - WITHDRAW_FEE,
+//       paymentMethod: wd.paymentMethod,
+//       channelCode: wd.channelCode,
+//       accountNumber: wd.accountNumber,
+//       accountName: `${wd.accountName} (${label})`,
+//     });
+//   } catch (err) {
+//     console.error('[withdrawNotify]', err.message);
+//   }
+// };
 
 const handle = (res, err, tag) => {
   if (!err.status) console.error(`[${tag}]`, err);
@@ -92,9 +93,10 @@ exports.updateWithdrawal = async (req, res) => {
     if (!validTotp) throw fail(401, 'Kode Google Authenticator salah atau kadaluarsa');
 
     session = await mongoose.startSession();
-    let saved;
+    let saved, before; // sebelumnya: let saved;
     await session.withTransaction(async () => {
       const wd = await findEditable(req.params.id, userId, session);
+      before = wd.toObject();
       const oldAmount = wd.amount;
       const diff = amount - oldAmount; // positif = potong saldo lagi, negatif = kembalikan
 
@@ -123,7 +125,7 @@ exports.updateWithdrawal = async (req, res) => {
       saved = wd;
     });
 
-    await notify(userId, saved, 'REVISI');
+    await notifyWithdrawal('EDIT', saved, { before });
     res.json({ message: 'Penarikan diperbarui' });
   } catch (err) {
     handle(res, err, 'updateWithdrawal');
@@ -152,7 +154,7 @@ exports.deleteWithdrawal = async (req, res) => {
       removed = wd;
     });
 
-    await notify(userId, removed, 'DIBATALKAN');
+    await notifyWithdrawal('DELETE', removed);
     res.json({ message: 'Penarikan dihapus' });
   } catch (err) {
     handle(res, err, 'deleteWithdrawal');
