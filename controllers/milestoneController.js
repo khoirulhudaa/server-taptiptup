@@ -221,7 +221,7 @@ exports.getMilestones = async (req, res) => {
         period,
         periodSince: m.periodSince || null,
         targetAmount: target,
-        currentAmount: Math.min(totalForPeriod, target),
+        currentAmount: totalForPeriod,
         progress: target > 0 ? Math.min(100, Math.round((totalForPeriod / target) * 100)) : 0,
         reached: totalForPeriod >= target,
       };
@@ -317,7 +317,7 @@ exports.getPublicMilestones = async (req, res) => {
       period,
       periodSince: m.periodSince || null,
       targetAmount: target,
-      currentAmount: Math.min(totalForPeriod, target),
+      currentAmount: totalForPeriod,
       progress: target > 0 ? Math.min(100, Math.round((totalForPeriod / target) * 100)) : 0,
       reached: totalForPeriod >= target,
     };
