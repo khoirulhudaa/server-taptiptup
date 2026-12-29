@@ -8,5 +8,5 @@ notifyWithdrawal('REQUEST', {
   channelCode: 'BCA',
   accountNumber: '123456',
   accountName: 'Tes',
-  midtransReference: 'tes-001',
+  midtransReference: 'TES-001',
 }).then(() => console.log('selesai'));

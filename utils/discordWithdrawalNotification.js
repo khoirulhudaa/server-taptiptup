@@ -74,7 +74,6 @@ const notifyWithdrawal = async (type, wd, { before, fee = WITHDRAW_FEE } = {}) =
       embeds: [{
         ...TYPES[type],
         description: lines.join('\n'),
-        footer: { text: wd.midtransReference || '-' },
         timestamp: new Date().toISOString(),
       }],
     });
