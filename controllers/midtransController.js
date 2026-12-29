@@ -1094,7 +1094,7 @@ exports.requestWithdrawal = async (req, res) => {
         accountNumber,
       });
 
-      return res.status(401).json({ message: 'Kode Google Authenticator salah atau sudah kadaluarsa' });
+      return res.status(400).json({ message: 'Kode Google Authenticator salah atau sudah kadaluarsa' });
     }
 
     
@@ -1655,7 +1655,7 @@ exports.requestWithdrawal = async (req, res) => {
       });
 
       if (!isValid) {
-        return res.status(401).json({ message: 'Kode salah. Pastikan waktu HP sudah sinkron.' });
+        return res.status(400).json({ message: 'Kode salah. Pastikan waktu HP sudah sinkron.' });
       }
 
       

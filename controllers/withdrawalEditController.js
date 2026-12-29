@@ -90,7 +90,7 @@ exports.updateWithdrawal = async (req, res) => {
     const validTotp = /^\d{6}$/.test(totpCode || '') && speakeasy.totp.verify({
       secret: user.twoFactorSecret, encoding: 'base32', token: totpCode, window: 0,
     });
-    if (!validTotp) throw fail(401, 'Kode Google Authenticator salah atau kadaluarsa');
+    if (!validTotp) throw fail(400, 'Kode Google Authenticator salah atau kadaluarsa');
 
     session = await mongoose.startSession();
     let saved, before; // sebelumnya: let saved;
