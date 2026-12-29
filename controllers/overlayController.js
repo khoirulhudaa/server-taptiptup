@@ -395,16 +395,52 @@ exports.updateStoreProducts = async (req, res) => {
 // };
 
 
+// exports.sendTestSong = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const { videoId, title, artist, artworkUrl, duration, donorName } = req.body;
+
+//     if (!videoId) {
+//       return res.status(400).json({ message: 'Video ID wajib diisi' });
+//     }
+
+//     const user = await User.findById(userId).select('overlayToken').lean();
+//     if (!user?.overlayToken) {
+//       return res.status(400).json({ message: 'Overlay token tidak ditemukan' });
+//     }
+
+//     const songData = {
+//       videoId,
+//       title: title || 'Test Song',
+//       artist: artist || 'Test Artist',
+//       artworkUrl: artworkUrl || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+//       duration: Number(duration) || 180,
+//     };
+
+//     const channel = ably.channels.get(user.overlayToken);
+//     await channel.publish('new-song-request', {
+//       songData,
+//       donorName: donorName || 'Tester',
+//     });
+
+//     console.log(`[TestSong] 🎵 Terkirim ke channel ${user.overlayToken}:`, songData.title);
+
+//     res.json({ message: 'Test song request terkirim!', songData });
+//   } catch (err) {
+//     console.error('[sendTestSong] Error:', err);
+//     res.status(500).json({ message: 'Server error', error: err.message });
+//   }
+// };
+
 exports.sendTestSong = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const { videoId, title, artist, artworkUrl, duration, donorName } = req.body;
+    const { videoId, title, artist, artworkUrl, duration, donorName, amount, message } = req.body;
 
     if (!videoId) {
       return res.status(400).json({ message: 'Video ID wajib diisi' });
     }
 
-    const user = await User.findById(userId).select('overlayToken').lean();
+    const user = await User.findById(req.user.id).select('overlayToken').lean();
     if (!user?.overlayToken) {
       return res.status(400).json({ message: 'Overlay token tidak ditemukan' });
     }
@@ -417,13 +453,13 @@ exports.sendTestSong = async (req, res) => {
       duration: Number(duration) || 180,
     };
 
-    const channel = ably.channels.get(user.overlayToken);
-    await channel.publish('new-song-request', {
+    await ably.channels.get(user.overlayToken).publish('new-song-request', {
       songData,
       donorName: donorName || 'Tester',
+      amount: Number(amount) || 25000,
+      message: message || 'Ini test request lagu',
+      receivedAt: new Date().toISOString(),
     });
-
-    console.log(`[TestSong] 🎵 Terkirim ke channel ${user.overlayToken}:`, songData.title);
 
     res.json({ message: 'Test song request terkirim!', songData });
   } catch (err) {

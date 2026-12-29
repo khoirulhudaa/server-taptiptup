@@ -311,25 +311,31 @@
   
       // ==================== SONG REQUEST REPLAY ====================
       if (donation.songData?.videoId) {
+        const song = {
+          videoId:    donation.songData.videoId,
+          title:      donation.songData.title      || 'Untitled',
+          artist:     donation.songData.artist     || 'Unknown Artist',
+          artworkUrl: donation.songData.artworkUrl || '',
+          duration:   donation.songData.duration   || 0,
+        };
+
+        // sengaja tanpa orderId, supaya replay tidak dianggap duplikat
         await donationQueue.enqueue(streamer.overlayToken, {
-          songData: {
-            videoId:    donation.songData.videoId,
-            title:      donation.songData.title      || 'Untitled',
-            artist:     donation.songData.artist     || 'Unknown Artist',
-            artworkUrl: donation.songData.artworkUrl || '',
-            duration:   donation.songData.duration   || 0,
-          },
+          songData: song,
           donorName: donation.donorName || 'Seseorang',
           amount: donation.amount,
+          message: donation.message || '',
+          receivedAt: new Date().toISOString(),
           isSongRequest: true,
-        }, (donation.songData.duration || 180) * 1000);
-  
-        console.log(`[Replay] SONG "${donation.songData.title}" dari ${donation.donorName} → @${streamer.username}`);
-  
+          isReplay: true,
+        }, (song.duration || 180) * 1000);
+
+        console.log(`[Replay] SONG "${song.title}" dari ${donation.donorName} → @${streamer.username}`);
+
         return res.json({
           success: true,
           message: 'Replay lagu berhasil dikirim ke overlay!',
-          donation: { donor: donation.donorName, title: donation.songData.title, isSongRequest: true },
+          donation: { donor: donation.donorName, title: song.title, isSongRequest: true },
         });
       }
   

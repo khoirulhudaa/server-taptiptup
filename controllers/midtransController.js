@@ -749,9 +749,17 @@ exports.createDonation = async (req, res) => {
           // berdasarkan isi payload — lihat _resolveTarget di donationQueue.js
           if (dataDonasi.songData?.videoId) {
             const songDuration = (dataDonasi.songData.duration || 180) * 1000;
+
             await donationQueue.enqueue(streamer.overlayToken, {
-              ...basePayload,
-              songData: dataDonasi.songData,
+              ...basePayload, // donorName, amount, message, receivedAt
+              orderId: dataDonasi.externalId, // cegah alert dobel
+              songData: {
+                videoId:    dataDonasi.songData.videoId,
+                title:      dataDonasi.songData.title      || 'Untitled',
+                artist:     dataDonasi.songData.artist     || 'Unknown Artist',
+                artworkUrl: dataDonasi.songData.artworkUrl || '',
+                duration:   dataDonasi.songData.duration   || 0,
+              },
               isSongRequest: true,
             }, songDuration);
           } else if (dataDonasi.voiceUrl && !dataDonasi.mediaUrl) {
