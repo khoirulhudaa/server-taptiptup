@@ -513,24 +513,6 @@ exports.reset = async (req, res) => {
   }
 };
 
-// exports.addTime = async (req, res) => {
-//   try {
-//     const { seconds } = req.body;
-//     if (!seconds || seconds <= 0) return res.status(400).json({ message: 'seconds harus > 0' });
-
-//     const timer = await Subathon.findOne({ userId: req.user.id });
-//     if (!timer) return res.status(404).json({ message: 'Timer tidak ditemukan' });
-
-//     addSeconds(timer, Number(seconds));
-//     await timer.save();
-
-//     _emit(req, req.user.id, 'subathon-updated', timer);
-//     res.json(serialize(timer));
-//   } catch (err) {
-//     res.status(500).json({ message: err.message });
-//   }
-// };
-
 // seconds positif = tambah, negatif = kurangi
 const adjustTimer = async (req, res, userId) => {
   try {
@@ -564,9 +546,9 @@ exports.adjustPublic = async (req, res) => {
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
-  
-  exports.getPublic = async (req, res) => {
 };
+  
+ exports.getPublic = async (req, res) => {
   try {
     const { User } = require('../models');
     const user = await User.findOne({ overlayToken: req.params.token }).lean();
