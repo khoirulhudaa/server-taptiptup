@@ -60,6 +60,8 @@
 
 //     // ── Overlay Toggle ───────────────────────────────────────────────────────
 //     overlayEnabled: { type: Boolean, default: true },
+//     alertPaused:      { type: Boolean, default: false },
+//     mediasharePaused: { type: Boolean, default: false },
 
 //     // ── Custom Icon ──────────────────────────────────────────────────────────
 //     customIcon: { type: String, default: '' },
@@ -261,6 +263,7 @@
 // module.exports = mongoose.model('OverlaySetting', overlaySettingSchema);
 
 
+
 const mongoose = require('mongoose');
 
 // ─── Sub-schemas ──────────────────────────────────────────────────────────────
@@ -325,6 +328,10 @@ const overlaySettingSchema = new mongoose.Schema(
     overlayEnabled: { type: Boolean, default: true },
     alertPaused:      { type: Boolean, default: false },
     mediasharePaused: { type: Boolean, default: false },
+
+    // ── Anti link di pesan donasi ────────────────────────────────────────────
+    antiLinkAlert:      { type: Boolean, default: false },
+    antiLinkMediaShare: { type: Boolean, default: false },
 
     // ── Custom Icon ──────────────────────────────────────────────────────────
     customIcon: { type: String, default: '' },

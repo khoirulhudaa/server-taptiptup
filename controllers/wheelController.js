@@ -156,6 +156,14 @@ exports.spin = wrap(async (req, res) => {
   res.json(payload);
 });
 
+// Publik (pakai overlay token): spin dari klik di widget OBS
+exports.spinPublic = wrap(async (req, res) => {
+  const user = await User.findOne({ overlayToken: String(req.params.token) }).select('_id').lean();
+  if (!user) return res.status(404).json({ message: 'Token tidak valid' });
+  req.user = { id: user._id };
+  return exports.spin(req, res);
+});
+
 // Publik (pakai overlay token): dipanggil setelah animasi selesai
 exports.claim = wrap(async (req, res) => {
   const { wheelId, spinId } = req.body;
