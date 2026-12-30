@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const Ably = require('ably');
-const Wheel = require('../models/Wheel');
-const { Subathon, User } = require('../models');
+const { Subathon, User, Wheel } = require('../models');
 const subathon = require('./subathonController');
 
 const ably = new Ably.Rest(process.env.ABLY_API_KEY);
