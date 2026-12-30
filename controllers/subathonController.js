@@ -547,8 +547,8 @@ exports.adjustPublic = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
-  
- exports.getPublic = async (req, res) => {
+
+exports.getPublic = async (req, res) => {
   try {
     const { User } = require('../models');
     const user = await User.findOne({ overlayToken: req.params.token }).lean();
@@ -575,3 +575,19 @@ const _emit = async (req, userId, event, data) => {
 // dipakai wheelController
 exports.addSeconds = addSeconds;
 exports.emit = _emit;
+
+// Start / pause dari widget OBS: pemilik timer dikenali dari overlayToken
+const withOverlayUser = (handler) => async (req, res) => {
+  try {
+    const { User } = require('../models');
+    const user = await User.findOne({ overlayToken: req.params.token }).lean();
+    if (!user) return res.status(404).json({ message: 'Token tidak valid' });
+    req.user = { id: user._id };
+    return handler(req, res);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+exports.startPublic = withOverlayUser(exports.start);
+exports.pausePublic = withOverlayUser(exports.pause);

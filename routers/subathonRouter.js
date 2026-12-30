@@ -18,5 +18,7 @@ router.post('/reset',    auth, ctrl.reset);
 router.post('/add-time', auth, ctrl.addTime);
 router.get('/public/:token', ctrl.getPublic);
 router.post('/public/:token/adjust', rateLimitAdjust, ctrl.adjustPublic);
+router.post('/public/:token/start',  rateLimitAdjust, ctrl.startPublic);
+router.post('/public/:token/pause',  rateLimitAdjust, ctrl.pausePublic);
 
 module.exports = router;
