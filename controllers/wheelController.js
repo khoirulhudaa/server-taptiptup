@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const Ably = require('ably');
-const Wheel = require('../models/Wheel');
-const { Subathon, User } = require('../models');
+const { Subathon, User, Wheel } = require('../models');
 const subathon = require('./subathonController');
 
 const ably = new Ably.Rest(process.env.ABLY_API_KEY);
@@ -49,14 +48,14 @@ const clean = (body) => {
   const type = body.type === 'time' ? 'time' : 'basic';
   const items = (Array.isArray(body.items) ? body.items : []).map(i => ({
     label: String(i.label || '').trim(),
-    seconds: type === 'time' ? Math.max(0, Math.floor(Number(i.seconds) || 0)) : 0,
+    seconds: type === 'time' ? Math.trunc(Number(i.seconds) || 0) : 0,
     weight: Math.min(1000, Math.max(1, Math.floor(Number(i.weight) || 1))),
   }));
 
   if (!name) return { error: 'Nama wheel wajib diisi' };
   if (items.length < 2 || items.length > MAX_ITEMS) return { error: `Isi 2 sampai ${MAX_ITEMS} pilihan` };
   if (items.some(i => !i.label)) return { error: 'Semua label wajib diisi' };
-  if (type === 'time' && items.some(i => i.seconds <= 0)) return { error: 'Waktu setiap pilihan harus lebih dari 0' };
+  // if (type === 'time' && items.some(i => !i.seconds)) return { error: 'Waktu setiap pilihan tidak boleh 0' };
   return { data: { name, type, items, style: cleanStyle(body.style) } };
 };
 
@@ -72,7 +71,8 @@ const applySpin = async (req, userId, wheelId, spinId) => {
     { $set: { 'lastSpin.applied': true } },
     { new: true }
   );
-  if (!wheel || wheel.type !== 'time') return false;
+  // if (!wheel || wheel.type !== 'time') return false;
+  if (!wheel || wheel.type !== 'time' || !wheel.lastSpin.seconds) return false;
 
   const timer = await Subathon.findOne({ userId }) || new Subathon({ userId });
   subathon.addSeconds(timer, wheel.lastSpin.seconds);

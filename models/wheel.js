@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const itemSchema = new mongoose.Schema({
   label:   { type: String, required: true, maxlength: 30 },
-  seconds: { type: Number, default: 0, min: 0 },   // dipakai wheel waktu
+  seconds: { type: Number, default: 0 },
   weight:  { type: Number, default: 1, min: 1, max: 1000 }, // makin besar, makin sering keluar
 }, { _id: false });
 
