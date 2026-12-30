@@ -5,7 +5,7 @@
   const authMiddleware = require('../middleware/authMiddleware');
   const adminMiddleware = require('../middleware/adminMiddleware');
   const superAdminMiddleware = require('../middleware/superAdminMiddleware');
-  const { User, OverlaySetting, Donation } = require('../models');
+  const { User, OverlaySetting, IpBlacklist, Donation } = require('../models');
   const { donationQueue } = require('../utils/donationQueue');
   const { getDisplayDuration } = require('../utils/helpers');
   const { spawn } = require('child_process');
@@ -188,6 +188,23 @@
   
     console.log(`[SongSkip] ⏭ @${user.username} skip lagu`);
     res.json({ success: true });
+  });
+
+  router.post('/song-ban/:token', rateLimitAuth, async (req, res) => {
+    try {
+      const user = await User.findOne({ overlayToken: req.params.token }).lean();
+      if (!user) return res.status(404).json({ message: 'Token tidak valid' });
+
+      const donation = await Donation.findOne({ externalId: String(req.body.orderId), userId: user._id }).lean();
+      if (!donation?.donorIp) return res.status(404).json({ message: 'IP donatur tidak tersedia' });
+
+      const data = { userId: user._id, ip: donation.donorIp };
+      await IpBlacklist.updateOne(data, { $setOnInsert: data }, { upsert: true });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('[SongBan]', err);
+      res.status(500).json({ message: 'Gagal ban IP' });
+    }
   });
 
   router.get('/song-shortcut/:token/:action', rateLimitAuth, async (req, res) => {

@@ -297,7 +297,8 @@ const serialize = (t) => {
 
 // Tambah waktu dari sisa SAAT INI, lalu mulai hitung ulang dari titik ini
 const addSeconds = (timer, seconds) => {
-  let v = liveSeconds(timer) + seconds;
+  // let v = liveSeconds(timer) + seconds;
+  let v = Math.max(0, liveSeconds(timer) + seconds);
   if (timer.maxSeconds) v = Math.min(v, timer.maxSeconds);
   if (timer.isRunning && timer.startedAt) {
     // geser per detik penuh supaya pecahan detik tidak hilang
@@ -512,25 +513,60 @@ exports.reset = async (req, res) => {
   }
 };
 
-exports.addTime = async (req, res) => {
-  try {
-    const { seconds } = req.body;
-    if (!seconds || seconds <= 0) return res.status(400).json({ message: 'seconds harus > 0' });
+// exports.addTime = async (req, res) => {
+//   try {
+//     const { seconds } = req.body;
+//     if (!seconds || seconds <= 0) return res.status(400).json({ message: 'seconds harus > 0' });
 
-    const timer = await Subathon.findOne({ userId: req.user.id });
+//     const timer = await Subathon.findOne({ userId: req.user.id });
+//     if (!timer) return res.status(404).json({ message: 'Timer tidak ditemukan' });
+
+//     addSeconds(timer, Number(seconds));
+//     await timer.save();
+
+//     _emit(req, req.user.id, 'subathon-updated', timer);
+//     res.json(serialize(timer));
+//   } catch (err) {
+//     res.status(500).json({ message: err.message });
+//   }
+// };
+
+// seconds positif = tambah, negatif = kurangi
+const adjustTimer = async (req, res, userId) => {
+  try {
+    const seconds = Math.trunc(Number(req.body.seconds));
+    if (!seconds || Math.abs(seconds) > 999 * 3600) {
+      return res.status(400).json({ message: 'Jumlah waktu tidak valid' });
+    }
+
+    const timer = await Subathon.findOne({ userId });
     if (!timer) return res.status(404).json({ message: 'Timer tidak ditemukan' });
 
-    addSeconds(timer, Number(seconds));
+    addSeconds(timer, seconds);
     await timer.save();
 
-    _emit(req, req.user.id, 'subathon-updated', timer);
+    _emit(req, userId, 'subathon-updated', timer);
     res.json(serialize(timer));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 };
 
-exports.getPublic = async (req, res) => {
+exports.addTime = (req, res) => adjustTimer(req, res, req.user.id);
+
+// untuk tombol gear di widget OBS
+exports.adjustPublic = async (req, res) => {
+  try {
+    const { User } = require('../models');
+    const user = await User.findOne({ overlayToken: req.params.token }).lean();
+    if (!user) return res.status(404).json({ message: 'Token tidak valid' });
+    return adjustTimer(req, res, user._id);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+  
+  exports.getPublic = async (req, res) => {
+};
   try {
     const { User } = require('../models');
     const user = await User.findOne({ overlayToken: req.params.token }).lean();
