@@ -1,12 +1,46 @@
 const crypto = require('crypto');
 const Ably = require('ably');
-const { Subathon, User, Wheel } = require('../models');
+const Wheel = require('../models/Wheel');
+const { Subathon, User } = require('../models');
 const subathon = require('./subathonController');
 
 const ably = new Ably.Rest(process.env.ABLY_API_KEY);
-const SPIN_MS = 6000;
 const MAX_WHEELS = 6;
 const MAX_ITEMS = 16;
+
+// Hanya field & nilai yang dikenal yang boleh disimpan
+const OPTIONS = {
+  shape: ['circle', 'hexagon', 'octagon', 'gear'],
+  frame: ['metal', 'solid', 'neon', 'none'],
+  pointer: ['arrow', 'triangle', 'pin'],
+  animation: ['smooth', 'bounce', 'suspense', 'steady'],
+  tickSound: ['click', 'wood', 'beep', 'none'],
+  winSound: ['fanfare', 'bell', 'none'],
+};
+const COLOR_KEYS = ['textColor', 'frameColor', 'lampColor', 'pointerColor', 'centerColor', 'centerTextColor'];
+const isColor = (v) => /^#[0-9a-f]{6}$/i.test(v);
+
+const cleanStyle = (raw = {}) => {
+  const style = {};
+  Object.entries(OPTIONS).forEach(([k, list]) => { if (list.includes(raw?.[k])) style[k] = raw[k]; });
+  COLOR_KEYS.forEach(k => { if (isColor(raw?.[k])) style[k] = raw[k]; });
+  ['centerImage', 'spinSoundUrl', 'winSoundUrl'].forEach(k => {
+    const v = String(raw?.[k] || '');
+    style[k] = v.startsWith('https://') && v.length <= 500 ? v : '';
+  });
+  if (Array.isArray(raw?.colors)) {
+    const colors = raw.colors.filter(isColor).slice(0, 8);
+    if (colors.length >= 2) style.colors = colors;
+  }
+  if (typeof raw?.lamps === 'boolean') style.lamps = raw.lamps;
+  if (typeof raw?.centerText === 'string') style.centerText = raw.centerText.slice(0, 6);
+  style.duration = Math.min(15, Math.max(4, Number(raw?.duration) || 6));
+  const volume = Number(raw?.volume ?? 70);
+  style.volume = Number.isFinite(volume) ? Math.min(100, Math.max(0, volume)) : 70;
+  return style;
+};
+
+const spinMs = (wheel) => (Number(wheel.style?.duration) || 6) * 1000;
 
 // Validasi & rapikan input dari dashboard
 const clean = (body) => {
@@ -22,7 +56,7 @@ const clean = (body) => {
   if (items.length < 2 || items.length > MAX_ITEMS) return { error: `Isi 2 sampai ${MAX_ITEMS} pilihan` };
   if (items.some(i => !i.label)) return { error: 'Semua label wajib diisi' };
   if (type === 'time' && items.some(i => i.seconds <= 0)) return { error: 'Waktu setiap pilihan harus lebih dari 0' };
-  return { data: { name, type, items } };
+  return { data: { name, type, items, style: cleanStyle(body.style) } };
 };
 
 const pick = (items) => {
@@ -86,7 +120,7 @@ exports.spin = wrap(async (req, res) => {
   if (wheel.items.length < 2) return res.status(400).json({ message: 'Minimal 2 pilihan' });
 
   const last = wheel.lastSpin;
-  if (last?.at && Date.now() - last.at.getTime() < SPIN_MS) {
+  if (last?.at && Date.now() - last.at.getTime() < spinMs(wheel)) {
     return res.status(409).json({ message: 'Wheel masih berputar' });
   }
   // hasil sebelumnya belum sempat diklaim (OBS & dashboard tertutup)
@@ -104,7 +138,8 @@ exports.spin = wrap(async (req, res) => {
     type: wheel.type,
     items: wheel.items.map(i => ({ label: i.label, weight: i.weight })),
     index,
-    durationMs: SPIN_MS,
+    style: wheel.style || {},
+    durationMs: spinMs(wheel),
   };
   const user = await User.findById(req.user.id).select('overlayToken').lean();
   if (user?.overlayToken) await ably.channels.get(user.overlayToken).publish('wheel-spin', payload);
@@ -119,8 +154,22 @@ exports.claim = wrap(async (req, res) => {
 
   const wheel = await Wheel.findOne({ _id: String(wheelId), userId: user._id }).lean();
   if (!wheel || wheel.lastSpin?.id !== spinId) return res.status(404).json({ message: 'Spin tidak ditemukan' });
-  if (Date.now() - new Date(wheel.lastSpin.at).getTime() < SPIN_MS - 500) {
+  if (Date.now() - new Date(wheel.lastSpin.at).getTime() < spinMs(wheel) - 500) {
     return res.status(425).json({ message: 'Wheel masih berputar' });
   }
   res.json({ applied: await applySpin(req, user._id, wheel._id, spinId) });
+});
+
+// Publik (pakai overlay token): daftar wheel untuk widget OBS
+exports.publicList = wrap(async (req, res) => {
+  const user = await User.findOne({ overlayToken: String(req.params.token) }).select('_id').lean();
+  if (!user) return res.status(404).json({ message: 'Token tidak valid' });
+
+  const wheels = await Wheel.find({ userId: user._id }).sort({ createdAt: 1 }).lean();
+  res.json(wheels.map(w => ({
+    _id: String(w._id),
+    name: w.name,
+    style: w.style || {},
+    items: w.items.map(i => ({ label: i.label, weight: i.weight })),
+  })));
 });

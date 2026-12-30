@@ -11,6 +11,7 @@ const wheelSchema = new mongoose.Schema({
   name:   { type: String, required: true, maxlength: 40 },
   type:   { type: String, enum: ['time', 'basic'], default: 'basic' },
   items:  { type: [itemSchema], default: [] },
+  style:  { type: Object, default: {} }, // tampilan, suara, animasi (disaring di controller)
   lastSpin: {
     id: String,
     index: Number,
