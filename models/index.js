@@ -10,6 +10,7 @@ const Poll = require('./poll');
 const Suggestion = require('./suggestion');
 const Announcement = require('./announcement');
 const Maintenance = require('./maintenance');
+const Wheel = require('./wheel');
 const AuditLog = require('./auditLog');
 const IpBlacklist = require('./ipBlacklist');
 
@@ -18,6 +19,7 @@ module.exports = {
   Donation,
   OverlaySetting,
   Withdrawal,
+  Wheel,
   Follow,
   Milestone,
   BannedWord, 

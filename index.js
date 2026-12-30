@@ -65,6 +65,7 @@ const marqueeRoutes         = require('./routers/marqueeRouter');
 const streamRoutes = require('./routers/streamRouter');
 const ipBlacklistRoutes     = require('./routers/ipBlacklistRoute');
 const dcAPI     = require('./routers/integrationRouter');
+const wheelRoutes = require('./routers/wheelRouter');
 
 app.get('/testing', (req, res) => {
   res.json({ status: 'OK', message: 'Server is running!', node_env: process.env.NODE_ENV });
@@ -78,6 +79,7 @@ app.use('/api/marquee', marqueeRoutes);
 app.use('/api/ip-blacklist', ipBlacklistRoutes);
 app.use('/api/disbursement', disbursementRouter);
 app.use('/api/doku-payment', dokuPaymentRouter);
+app.use('/api/wheels', wheelRoutes);
 app.use('/api/youtube-check', youtubeCheckRoutes);
 app.use('/api/overlay', overlayRoutes);
 app.use('/api/overlay', overlayRealtimeRoutes); // GET /ably-token, GET /pending-queue/:token
