@@ -108,7 +108,7 @@
 //     showRecentDonationsOnDonate: { type: Boolean, default: false }, 
 //     supporterTheme: {
 //       type: String,
-//       enum: ['default', 'christmas', 'eid', 'newYear'],
+//       enum: ['default', 'christmas', 'eid', 'newYear', 'halloween', 'pixel'],
 //       default: 'default',
 //     },
 
@@ -149,9 +149,9 @@
 //     alertExtraDuration:         { type: Number, default: 1 },    // tambah 5 detik
 
 //     // ── DURASI MEDIA SHARE ───────────────────────────────
-//     mediaShareBaseDuration:     { type: Number, default: 15 },   // 15 detik dasar
-//     mediaShareExtraPerAmount:   { type: Number, default: 10000 }, // setiap Rp10.000
-//     mediaShareExtraDuration:    { type: Number, default: 1 },   // tambah 1 detik
+//     mediaShareBaseDuration:     { type: Number, default: 0 },     // tidak dipakai lagi
+//     mediaShareExtraPerAmount:   { type: Number, default: 10000 }, // tiap Rp
+//     mediaShareExtraDuration:    { type: Number, default: 10 },    // detik per kelipatan
 
 //     // ── Text-to-Speech ──────────────────────────────────────────────────────
 //     ttsEnabled: { type: Boolean, default: false },
@@ -232,19 +232,9 @@
 
 // overlaySettingSchema.methods.getMediaShareDuration = function (amount) {
 //   if (!amount || amount <= 0) return 15000;
-
-//   // ✅ Gunakan pengaturan baru
-//   const base = this.mediaShareBaseDuration ?? 15;
-//   const perAmount = this.mediaShareExtraPerAmount ?? 10000;
-//   const extraDur = this.mediaShareExtraDuration ?? 10;
-
-//   if (perAmount > 0) {
-//     const extras = Math.floor(amount / perAmount);
-//     const totalSeconds = base + (extras * extraDur);
-//     return totalSeconds * 1000;
-//   }
-
-//   return base * 1000;
+//   const perAmount = Number(this.mediaShareExtraPerAmount) || 10000;
+//   const seconds = this.mediaShareExtraDuration ?? 10;
+//   return Math.max(1, Math.floor(amount / perAmount)) * seconds * 1000;
 // };
 
 // overlaySettingSchema.methods.getMediaTriggerForAmount = function (amount) {
@@ -333,6 +323,8 @@ const overlaySettingSchema = new mongoose.Schema(
 
     // ── Overlay Toggle ───────────────────────────────────────────────────────
     overlayEnabled: { type: Boolean, default: true },
+    alertPaused:      { type: Boolean, default: false },
+    mediasharePaused: { type: Boolean, default: false },
 
     // ── Custom Icon ──────────────────────────────────────────────────────────
     customIcon: { type: String, default: '' },
