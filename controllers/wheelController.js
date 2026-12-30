@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const Ably = require('ably');
-const { Subathon, User, Wheel } = require('../models');
+const Wheel = require('../models/Wheel');
+const { Subathon, User } = require('../models');
 const subathon = require('./subathonController');
 
 const ably = new Ably.Rest(process.env.ABLY_API_KEY);
@@ -13,6 +14,7 @@ const OPTIONS = {
   frame: ['metal', 'solid', 'neon', 'none'],
   pointer: ['arrow', 'triangle', 'pin'],
   animation: ['smooth', 'bounce', 'suspense', 'steady'],
+  lampStyle: ['dots', 'chase', 'none'],
   tickSound: ['click', 'wood', 'beep', 'none'],
   winSound: ['fanfare', 'bell', 'none'],
 };
