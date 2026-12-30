@@ -72,11 +72,20 @@ const applySpin = async (req, userId, wheelId, spinId) => {
     { new: true }
   );
   // if (!wheel || wheel.type !== 'time') return false;
+  console.log('[wheel] claim', { found: !!wheel, type: wheel?.type, seconds: wheel?.lastSpin?.seconds });
   if (!wheel || wheel.type !== 'time' || !wheel.lastSpin.seconds) return false;
 
   const timer = await Subathon.findOne({ userId }) || new Subathon({ userId });
+  const before = timer.currentSeconds;
   subathon.addSeconds(timer, wheel.lastSpin.seconds);
   await timer.save();
+  console.log('[wheel] timer', {
+    before,
+    add: wheel.lastSpin.seconds,
+    after: timer.currentSeconds,
+    max: timer.maxSeconds,
+    running: timer.isRunning,
+  });
   await subathon.emit(req, userId, 'subathon-updated', timer);
   return true;
 };
