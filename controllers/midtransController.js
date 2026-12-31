@@ -12,7 +12,6 @@ const { checkYouTubeVideo } = require('../utils/checkYoutube');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
 const { sendDonationToDiscord } = require('../utils/discordWebhook');
-const { filterMessage } = require('./bannedWordController');
 const { containsLink } = require('../utils/antiLinkServer');   // ← tambah
 require('dotenv').config();
 const rateLimit = require('express-rate-limit');
