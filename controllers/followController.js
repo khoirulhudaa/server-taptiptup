@@ -2,6 +2,62 @@
 const { Follow, User } = require('../models');
 const mongoose = require('mongoose');
 
+const toInt = (v, def) => Math.max(1, parseInt(v, 10) || def);
+
+// tambahkan isFollowing & followersCount ke daftar user
+const withFollowInfo = async (users, myId) => {
+  const ids = users.map(u => u._id);
+  const [mine, counts] = await Promise.all([
+    Follow.find({ follower: myId, following: { $in: ids } }).select('following').lean(),
+    Follow.aggregate([
+      { $match: { following: { $in: ids } } },
+      { $group: { _id: '$following', count: { $sum: 1 } } },
+    ]),
+  ]);
+  const followed = new Set(mine.map(f => String(f.following)));
+  const countMap = new Map(counts.map(c => [String(c._id), c.count]));
+
+  return users.map(u => ({
+    ...u,
+    isFollowing: followed.has(String(u._id)),
+    followersCount: countMap.get(String(u._id)) || 0,
+  }));
+};
+
+const listFollow = async (req, res, matchField, userField) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.isValidObjectId(userId)) return res.status(400).json({ message: 'ID tidak valid' });
+
+    const page = toInt(req.query.page, 1);
+    const limit = Math.min(toInt(req.query.limit, 10), 50);
+
+    const [data] = await Follow.aggregate([
+      { $match: { [matchField]: new mongoose.Types.ObjectId(userId) } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $lookup: { from: User.collection.name, localField: userField, foreignField: '_id', as: 'user' } },
+      { $unwind: '$user' }, // akun yang sudah dihapus otomatis terbuang
+      { $facet: {
+        rows: [
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          { $replaceRoot: { newRoot: '$user' } },
+          { $project: { username: 1, profilePicture: 1 } },
+        ],
+        total: [{ $count: 'n' }],
+      } },
+    ]);
+
+    const total = data.total[0]?.n || 0;
+    res.json({
+      users: await withFollowInfo(data.rows, req.user.id),
+      pagination: { total, page, totalPages: Math.ceil(total / limit) },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Server Error', error: err.message });
+  }
+};
+
 // ── Toggle Follow/Unfollow ────────────────────────────────────────────────────
 exports.toggleFollow = async (req, res) => {
   try {
@@ -30,57 +86,8 @@ exports.toggleFollow = async (req, res) => {
   }
 };
 
-// ── Daftar Followers (yang mengikuti userId) ──────────────────────────────────
-exports.getFollowers = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { page = 1, limit = 20 } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
-
-    const [followers, total] = await Promise.all([
-      Follow.find({ following: userId })
-        .populate('follower', 'username email')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit))
-        .lean(),
-      Follow.countDocuments({ following: userId }),
-    ]);
-
-    res.json({
-      users: followers.map(f => f.follower),
-      pagination: { total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) },
-    });
-  } catch (err) {
-    res.status(500).json({ message: 'Server Error', error: err.message });
-  }
-};
-
-// ── Daftar Following (yang diikuti userId) ────────────────────────────────────
-exports.getFollowing = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { page = 1, limit = 20 } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
-
-    const [following, total] = await Promise.all([
-      Follow.find({ follower: userId })
-        .populate('following', 'username email')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit))
-        .lean(),
-      Follow.countDocuments({ follower: userId }),
-    ]);
-
-    res.json({
-      users: following.map(f => f.following),
-      pagination: { total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) },
-    });
-  } catch (err) {
-    res.status(500).json({ message: 'Server Error', error: err.message });
-  }
-};
+exports.getFollowers = (req, res) => listFollow(req, res, 'following', 'follower');
+exports.getFollowing = (req, res) => listFollow(req, res, 'follower', 'following');
 
 // ── Stats + status follow untuk user yang login ───────────────────────────────
 exports.getFollowStats = async (req, res) => {
@@ -106,8 +113,10 @@ exports.getFollowStats = async (req, res) => {
 exports.discoverStreamers = async (req, res) => {
   try {
     const myId = req.user.id;
-    const { page = 1, limit = 20, search = '' } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
+    const page = toInt(req.query.page, 1);
+    const limit = Math.min(toInt(req.query.limit, 10), 50);
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  
     const searchQuery = {
       _id:      { $ne: myId },
@@ -117,8 +126,8 @@ exports.discoverStreamers = async (req, res) => {
  
     const [users, total] = await Promise.all([
       User.find(searchQuery)
-        .select('username email profilePicture createdAt')
-        .sort({ createdAt: -1 })
+        .select('username profilePicture createdAt')
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(Number(limit))
         .lean(),
