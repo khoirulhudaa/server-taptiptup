@@ -8,6 +8,7 @@ const subathonCtrl = require('./subathonController');
 const { donationQueue } = require('../utils/donationQueue');
 // const { sendWithdrawalNotification } = require('../utils/telegramNotification');
 const { notifyWithdrawal } = require('../utils/discordWithdrawalNotification');
+const { calculateFee } = require('../config/fee');
 const { checkYouTubeVideo } = require('../utils/checkYoutube');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
@@ -97,6 +98,187 @@ const getDisplayDuration = (amount, overlaySetting) => {
   return base * 1000;
 };
 
+// exports.createDonation = async (req, res) => {
+//   const {
+//     amount, donorName, message, userId, email,
+//     mediaUrl, mediaType, donorUserId, soundUrl,
+//     pollVote, voiceUrl, isMediaShare, donationItem,
+//     songData, donorGifChoice
+//   } = req.body;
+
+//   if (!amount || !userId) {
+//     return res.status(400).json({ message: 'Amount dan userId wajib diisi' });
+//   }
+
+//   const donorIp =
+//     req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
+//     req.headers['x-real-ip'] ||
+//     req.socket?.remoteAddress ||
+//     req.ip ||
+//     null;
+
+//   try {
+//     // ── 1. VALIDASI (semua sebelum Snap) ──────────────────────
+//     if (donorIp) {
+//       const blocked = await IpBlacklist.findOne({ userId, ip: donorIp });
+//       if (blocked) {
+//         return res.status(403).json({
+//           message: 'IP_BLOCKED',
+//           detail: 'Kamu tidak dapat mengirim dukungan ke streamer ini.',
+//         });
+//       }
+//     }
+
+//     const nominal = Math.round(Number(amount));
+//     const orderId = `donasi-${userId}-${Date.now()}`;
+
+//     const streamer = await User.findById(userId);
+//     if (!streamer) {
+//       return res.status(404).json({ message: 'Streamer tidak ditemukan' });
+//     }
+//     // const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
+//     const slotA = await OverlaySetting.findOne({ userId, slot: 'A' });
+//     const slotB = slotA?.activeSlot === 'B'
+//       ? await OverlaySetting.findOne({ userId, slot: 'B' })
+//       : null;
+//     const overlaySetting = slotB || slotA || {};
+//         const min = overlaySetting.minDonate || 10000;
+//         const max = overlaySetting.maxDonate || 10000000;
+//         if (!Number.isFinite(nominal) || nominal < min || nominal > max) {
+//           return res.status(400).json({ message: 'Nominal donasi di luar batas' });
+//         }
+
+//     const feeBearer = overlaySetting.feeBearer || 'streamer';
+
+//     const { blocked: wordBlocked, filtered } = await filterMessage(userId, message);
+//     if (wordBlocked) {
+//       return res.status(400).json({ message: 'Pesan mengandung kata terlarang.' });
+//     }
+
+//     // ── Anti Link: tolak pesan berisi link sesuai jenis donasinya ──
+//     // Media Share (ada mediaUrl) pakai setting Media Share, selain itu pakai setting Alert
+//     const isMediaShareDonation = !!mediaUrl && !!isMediaShare;
+//     const antiLinkOn = isMediaShareDonation
+//       ? overlaySetting.antiLinkMediaShare
+//       : overlaySetting.antiLinkAlert;
+//     if (antiLinkOn && containsLink(message)) {
+//       return res.status(400).json({ message: 'Pesan tidak boleh berisi link.' });
+//     }
+
+//     if (songData) {
+//       if (!overlaySetting.songRequestEnabled) {
+//         return res.status(400).json({ message: 'Streamer belum mengaktifkan fitur Song Request' });
+//       }
+//       const minSong = overlaySetting.songRequestMinAmount || 25000;
+//       if (nominal < minSong) {
+//         return res.status(400).json({ message: `Song Request butuh minimal Rp ${minSong.toLocaleString('id-ID')}` });
+//       }
+//     }
+
+//     let validatedPollVote = null;
+//     if (pollVote?.pollId && pollVote?.optionId) {
+//       const voteMin = overlaySetting.minVoteAmount || overlaySetting.minDonate || 1000;
+//       if (nominal < voteMin) {
+//         return res.status(400).json({ message: `Minimal Rp ${voteMin.toLocaleString('id-ID')} untuk ikut voting` });
+//       }
+//       const poll = await Poll.findOne({ _id: pollVote.pollId, userId, status: 'active' }).lean();
+//       if (!poll || !poll.options.some(o => String(o._id) === String(pollVote.optionId))) {
+//         return res.status(400).json({ message: 'Poll sudah ditutup atau pilihan tidak valid' });
+//       }
+//       validatedPollVote = { pollId: poll._id, optionId: String(pollVote.optionId) };
+//     }
+
+//     let videoBlocked = false;
+//     let blockReason = null;
+//     const isLiveUrl = /youtube\.com\/live\//i.test(mediaUrl);
+//     if (mediaUrl && isYouTubeUrl(mediaUrl) && !isLiveUrl) {
+//       try {
+//         const ytCheck = await checkYouTubeVideo(mediaUrl);
+//         if (!ytCheck.safe) {
+//           videoBlocked = true;
+//           blockReason = ytCheck.reason;
+//           console.log(`[YT Check] ⛔ Blocked: ${blockReason}`);
+//         } else {
+//           console.log(`[YT Check] ✅ "${ytCheck.title}" — aman`);
+//         }
+//       } catch (err) {
+//         console.warn('[YT Check] ⚠️ Check gagal, video diloloskan:', err.message);
+//       }
+//     }
+
+//     // ── 2. HITUNG FEE ─────────────────────────────────────────
+//     const percentFee = Math.round(nominal * 0.035);
+//     let grossAmount, streamerWillReceive;
+//     if (feeBearer === 'donor') {
+//       grossAmount = nominal + percentFee;
+//       streamerWillReceive = nominal;
+//     } else {
+//       grossAmount = nominal;
+//       streamerWillReceive = nominal - percentFee;
+//     }
+
+//     const streamerUsername = streamer.username || userId;
+
+//     // ── 3. BARU BUAT TRANSAKSI SNAP ───────────────────────────
+//     const parameter = {
+//       transaction_details: { order_id: orderId, gross_amount: grossAmount },
+//       customer_details: {
+//         first_name: donorName || 'Anonim',
+//         email: email || 'guest@mail.com',
+//       },
+//       item_details: [{
+//         id: 'DONASI',
+//         price: grossAmount,
+//         quantity: 1,
+//         name: `Donasi untuk @${streamerUsername}`,
+//       }],
+//       callbacks: {
+//         finish:  `${BASE_URL}/donation/success?username=${streamerUsername}`,
+//         error:   `${BASE_URL}/donation/failed?username=${streamerUsername}`,
+//         pending: `${BASE_URL}/donation/pending?username=${streamerUsername}`,
+//       },
+//     };
+
+//     const snapResponse = await snap.createTransaction(parameter);
+
+//     // ── 4. SIMPAN DONASI ──────────────────────────────────────
+//      await Donation.create({
+//       externalId:  orderId,
+//       userId,
+//       donorUserId: donorUserId || null,
+//       donorGifChoice: donorGifChoice || null,
+      
+//       donorName:   donorName || 'Anonim',
+//       message:     filtered || '',
+//       isMediaShare: isMediaShare || false,  
+//       amount: nominal,                    
+//       grossAmount,
+//       songData: songData || null,
+//       videoBlocked,       
+//       blockReason,        
+//       voiceUrl: voiceUrl || null,  
+//       paymentUrl:  snapResponse.redirect_url,
+//       donationItem: donationItem || null,   
+//       status:      'PENDING',
+//       streamerReceive: streamerWillReceive,  
+//       feeBearer,                             
+//       percentFee:      percentFee, 
+//       mediaUrl:    mediaUrl || null,
+//       mediaType:   mediaType || null,
+//       startTime: req.body.startTime || 0,  
+//       soundUrl: soundUrl || null, 
+//       pollVote:    validatedPollVote,
+//       donorIp
+//     });
+
+//     res.json({ url: snapResponse.redirect_url, token: snapResponse.token, orderId });
+//   } catch (err) {
+//     console.error('[Midtrans Error]:', err);
+//     res.status(500).json({ message: 'Midtrans Error', details: err?.ApiResponse || err.message });
+//   }
+// };
+
+
 exports.createDonation = async (req, res) => {
   const {
     amount, donorName, message, userId, email,
@@ -117,47 +299,38 @@ exports.createDonation = async (req, res) => {
     null;
 
   try {
-    // ── 1. VALIDASI (semua sebelum Snap) ──────────────────────
-    if (donorIp) {
-      const blocked = await IpBlacklist.findOne({ userId, ip: donorIp });
-      if (blocked) {
-        return res.status(403).json({
-          message: 'IP_BLOCKED',
-          detail: 'Kamu tidak dapat mengirim dukungan ke streamer ini.',
-        });
-      }
+    // ── 1. VALIDASI ───────────────────────────────────────────
+    if (donorIp && await IpBlacklist.findOne({ userId, ip: donorIp })) {
+      return res.status(403).json({
+        message: 'IP_BLOCKED',
+        detail: 'Kamu tidak dapat mengirim dukungan ke streamer ini.',
+      });
     }
 
     const nominal = Math.round(Number(amount));
     const orderId = `donasi-${userId}-${Date.now()}`;
 
     const streamer = await User.findById(userId);
-    if (!streamer) {
-      return res.status(404).json({ message: 'Streamer tidak ditemukan' });
-    }
-    // const overlaySetting = await OverlaySetting.findOne({ userId }) || {};
+    if (!streamer) return res.status(404).json({ message: 'Streamer tidak ditemukan' });
+
     const slotA = await OverlaySetting.findOne({ userId, slot: 'A' });
     const slotB = slotA?.activeSlot === 'B'
       ? await OverlaySetting.findOne({ userId, slot: 'B' })
       : null;
     const overlaySetting = slotB || slotA || {};
-        const min = overlaySetting.minDonate || 10000;
-        const max = overlaySetting.maxDonate || 10000000;
-        if (!Number.isFinite(nominal) || nominal < min || nominal > max) {
-          return res.status(400).json({ message: 'Nominal donasi di luar batas' });
-        }
+
+    const min = overlaySetting.minDonate || 10000;
+    const max = overlaySetting.maxDonate || 10000000;
+    if (!Number.isFinite(nominal) || nominal < min || nominal > max) {
+      return res.status(400).json({ message: 'Nominal donasi di luar batas' });
+    }
 
     const feeBearer = overlaySetting.feeBearer || 'streamer';
 
     const { blocked: wordBlocked, filtered } = await filterMessage(userId, message);
-    if (wordBlocked) {
-      return res.status(400).json({ message: 'Pesan mengandung kata terlarang.' });
-    }
+    if (wordBlocked) return res.status(400).json({ message: 'Pesan mengandung kata terlarang.' });
 
-    // ── Anti Link: tolak pesan berisi link sesuai jenis donasinya ──
-    // Media Share (ada mediaUrl) pakai setting Media Share, selain itu pakai setting Alert
-    const isMediaShareDonation = !!mediaUrl && !!isMediaShare;
-    const antiLinkOn = isMediaShareDonation
+    const antiLinkOn = (mediaUrl && isMediaShare)
       ? overlaySetting.antiLinkMediaShare
       : overlaySetting.antiLinkAlert;
     if (antiLinkOn && containsLink(message)) {
@@ -189,84 +362,63 @@ exports.createDonation = async (req, res) => {
 
     let videoBlocked = false;
     let blockReason = null;
-    const isLiveUrl = /youtube\.com\/live\//i.test(mediaUrl);
-    if (mediaUrl && isYouTubeUrl(mediaUrl) && !isLiveUrl) {
+    if (mediaUrl && isYouTubeUrl(mediaUrl) && !/youtube\.com\/live\//i.test(mediaUrl)) {
       try {
         const ytCheck = await checkYouTubeVideo(mediaUrl);
         if (!ytCheck.safe) {
           videoBlocked = true;
           blockReason = ytCheck.reason;
-          console.log(`[YT Check] ⛔ Blocked: ${blockReason}`);
-        } else {
-          console.log(`[YT Check] ✅ "${ytCheck.title}" — aman`);
         }
       } catch (err) {
-        console.warn('[YT Check] ⚠️ Check gagal, video diloloskan:', err.message);
+        console.warn('[YT Check] gagal, video diloloskan:', err.message);
       }
     }
 
     // ── 2. HITUNG FEE ─────────────────────────────────────────
-    const percentFee = Math.round(nominal * 0.035);
-    let grossAmount, streamerWillReceive;
-    if (feeBearer === 'donor') {
-      grossAmount = nominal + percentFee;
-      streamerWillReceive = nominal;
-    } else {
-      grossAmount = nominal;
-      streamerWillReceive = nominal - percentFee;
-    }
+    const { feeRate, percentFee, grossAmount, streamerReceive } =
+      calculateFee(nominal, feeBearer);
 
     const streamerUsername = streamer.username || userId;
 
-    // ── 3. BARU BUAT TRANSAKSI SNAP ───────────────────────────
-    const parameter = {
+    // ── 3. TRANSAKSI SNAP ─────────────────────────────────────
+    const snapResponse = await snap.createTransaction({
       transaction_details: { order_id: orderId, gross_amount: grossAmount },
-      customer_details: {
-        first_name: donorName || 'Anonim',
-        email: email || 'guest@mail.com',
-      },
-      item_details: [{
-        id: 'DONASI',
-        price: grossAmount,
-        quantity: 1,
-        name: `Donasi untuk @${streamerUsername}`,
-      }],
+      customer_details: { first_name: donorName || 'Anonim', email: email || 'guest@mail.com' },
+      item_details: [{ id: 'DONASI', price: grossAmount, quantity: 1, name: `Donasi untuk @${streamerUsername}` }],
       callbacks: {
         finish:  `${BASE_URL}/donation/success?username=${streamerUsername}`,
         error:   `${BASE_URL}/donation/failed?username=${streamerUsername}`,
         pending: `${BASE_URL}/donation/pending?username=${streamerUsername}`,
       },
-    };
-
-    const snapResponse = await snap.createTransaction(parameter);
+    });
 
     // ── 4. SIMPAN DONASI ──────────────────────────────────────
-     await Donation.create({
-      externalId:  orderId,
+    await Donation.create({
+      externalId: orderId,
       userId,
       donorUserId: donorUserId || null,
       donorGifChoice: donorGifChoice || null,
-      
-      donorName:   donorName || 'Anonim',
-      message:     filtered || '',
-      isMediaShare: isMediaShare || false,  
-      amount: nominal,                    
+      donorName: donorName || 'Anonim',
+      message: filtered || '',
+      isMediaShare: isMediaShare || false,
+      amount: nominal,
       grossAmount,
+      streamerReceive,
+      feeBearer,
+      percentFee,
+      feeRate,
       songData: songData || null,
-      videoBlocked,       
-      blockReason,        
-      voiceUrl: voiceUrl || null,  
-      paymentUrl:  snapResponse.redirect_url,
-      donationItem: donationItem || null,   
-      status:      'PENDING',
-      streamerReceive: streamerWillReceive,  
-      feeBearer,                             
-      percentFee:      percentFee, 
-      mediaUrl:    mediaUrl || null,
-      mediaType:   mediaType || null,
-      startTime: req.body.startTime || 0,  
-      soundUrl: soundUrl || null, 
-      pollVote:    validatedPollVote,
+      videoBlocked,
+      blockReason,
+      voiceUrl: voiceUrl || null,
+      paymentUrl: snapResponse.redirect_url,
+      donationItem: donationItem || null,
+      status: 'PENDING',
+      mediaUrl: mediaUrl || null,
+      mediaType: mediaType || null,
+      startTime: req.body.startTime || 0,
+      soundUrl: soundUrl || null,
+      pollVote: validatedPollVote,
       donorIp
     });
 
@@ -280,7 +432,7 @@ exports.createDonation = async (req, res) => {
 exports.handleWebhook = async (req, res) => {
     console.log('\n========== [WEBHOOK MIDTRANS MASUK] ==========');
   
-    const { order_id, status_code, gross_amount, signature_key, transaction_status, fraud_status } = req.body;
+    const { order_id, status_code, gross_amount, signature_key, transaction_status, fraud_status, payment_type } = req.body;
   
     const isValid = verifyMidtransSignature(order_id, status_code, gross_amount, signature_key);
     if (!isValid) {
@@ -299,7 +451,8 @@ exports.handleWebhook = async (req, res) => {
       try {
         const dataDonasi = await Donation.findOneAndUpdate(
           { externalId: order_id, status: 'PENDING' },
-          { $set: { status: 'PAID' } },
+          // { $set: { status: 'PAID' } },
+          { $set: { status: 'PAID', paymentType: payment_type } },
           { new: true, session }
         ).populate('userId');
   

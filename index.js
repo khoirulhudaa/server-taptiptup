@@ -66,6 +66,8 @@ const streamRoutes = require('./routers/streamRouter');
 const ipBlacklistRoutes     = require('./routers/ipBlacklistRoute');
 const dcAPI     = require('./routers/integrationRouter');
 const wheelRoutes = require('./routers/wheelRouter');
+const feeRoutes = require('./routers/feeRouter');
+const reportRoutes = require('./routers/reportRouter');
 
 app.get('/testing', (req, res) => {
   res.json({ status: 'OK', message: 'Server is running!', node_env: process.env.NODE_ENV });
@@ -96,6 +98,8 @@ app.use('/api/donations', donationRoutes);
 app.use('/api/streamers', streamerRoutes);
 app.use('/api/stream', streamRoutes);
 app.use('/widget', widgetRoutes);
+app.use('/api/fee', feeRoutes);
+app.use('/api/reports', reportRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/subathon', subathonRoutes);
