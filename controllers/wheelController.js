@@ -2,10 +2,15 @@ const crypto = require('crypto');
 const Ably = require('ably');
 const { Subathon, User, Wheel } = require('../models');
 const subathon = require('./subathonController');
+const { OverlaySetting } = require('../models');
+const { donationQueue } = require('../utils/donationQueue');
+const { getDisplayDuration } = require('../utils/helpers');
 
 const ably = new Ably.Rest(process.env.ABLY_API_KEY);
 const MAX_WHEELS = 6;
 const MAX_ITEMS = 16;
+const MAX_TRIGGERS = 10;
+const STALE_MS = 10 * 60 * 1000;
 
 // Hanya field & nilai yang dikenal yang boleh disimpan
 const OPTIONS = {
@@ -41,6 +46,8 @@ const cleanStyle = (raw = {}) => {
 };
 
 const spinMs = (wheel) => (Number(wheel.style?.duration) || 6) * 1000;
+const fits = (mode) => (item) =>
+  mode === 'plus' ? item.seconds > 0 : mode === 'minus' ? item.seconds < 0 : true;
 
 // Validasi & rapikan input dari dashboard
 const clean = (body) => {
@@ -51,43 +58,104 @@ const clean = (body) => {
     seconds: type === 'time' ? Math.trunc(Number(i.seconds) || 0) : 0,
     weight: Math.min(1000, Math.max(1, Math.floor(Number(i.weight) || 1))),
   }));
+  const triggers = (Array.isArray(body.triggers) ? body.triggers : []).map(t => ({
+    amount: Math.floor(Number(t?.amount) || 0),
+    spins: Math.min(10, Math.max(1, Math.floor(Number(t?.spins) || 1))),
+    mode: type === 'time' && ['plus', 'minus'].includes(t?.mode) ? t.mode : 'any',
+  }));
 
   if (!name) return { error: 'Nama wheel wajib diisi' };
   if (items.length < 2 || items.length > MAX_ITEMS) return { error: `Isi 2 sampai ${MAX_ITEMS} pilihan` };
   if (items.some(i => !i.label)) return { error: 'Semua label wajib diisi' };
-  // if (type === 'time' && items.some(i => !i.seconds)) return { error: 'Waktu setiap pilihan tidak boleh 0' };
-  return { data: { name, type, items, style: cleanStyle(body.style) } };
+  if (triggers.length > MAX_TRIGGERS) return { error: `Maksimal ${MAX_TRIGGERS} nominal` };
+  if (triggers.some(t => t.amount < 1000)) return { error: 'Nominal pemicu minimal Rp 1.000' };
+  if (new Set(triggers.map(t => t.amount)).size !== triggers.length) return { error: 'Nominal pemicu tidak boleh sama' };
+  if (triggers.some(t => !items.some(fits(t.mode)))) return { error: 'Tidak ada pilihan yang cocok dengan hasil +/− waktu' };
+  return { data: { name, type, items, triggers, style: cleanStyle(body.style) } };
 };
 
-const pick = (items) => {
-  let r = crypto.randomInt(items.reduce((s, i) => s + i.weight, 0));
-  return items.findIndex(i => (r -= i.weight) < 0);
+// Acak berbobot, hanya di antara pilihan yang sesuai mode
+const pick = (items, mode = 'any') => {
+  const pool = items.map((item, index) => ({ item, index })).filter(p => fits(mode)(p.item));
+  if (!pool.length) return -1;
+  let r = crypto.randomInt(pool.reduce((s, p) => s + p.item.weight, 0));
+  return pool.find(p => (r -= p.item.weight) < 0).index;
 };
 
-// Terapkan hasil spin ke subathon, dijamin hanya sekali walau dipanggil OBS dan dashboard
+const toPayload = (wheel, spinId, index) => ({
+  spinId,
+  wheelId: String(wheel._id),
+  name: wheel.name,
+  type: wheel.type,
+  items: wheel.items.map(i => ({ label: i.label, weight: i.weight })),
+  index,
+  style: wheel.style || {},
+  durationMs: spinMs(wheel),
+});
+
+const addTime = async (req, userId, seconds) => {
+  const timer = await Subathon.findOne({ userId }) || new Subathon({ userId });
+  subathon.addSeconds(timer, seconds);
+  await timer.save();
+  await subathon.emit(req, userId, 'subathon-updated', timer);
+};
+
+// Terapkan hasil spin manual, dijamin hanya sekali walau dipanggil OBS dan dashboard
 const applySpin = async (req, userId, wheelId, spinId) => {
   const wheel = await Wheel.findOneAndUpdate(
     { _id: wheelId, userId, 'lastSpin.id': spinId, 'lastSpin.applied': false },
     { $set: { 'lastSpin.applied': true } },
     { new: true }
   );
-  // if (!wheel || wheel.type !== 'time') return false;
-  console.log('[wheel] claim', { found: !!wheel, type: wheel?.type, seconds: wheel?.lastSpin?.seconds });
   if (!wheel || wheel.type !== 'time' || !wheel.lastSpin.seconds) return false;
-
-  const timer = await Subathon.findOne({ userId }) || new Subathon({ userId });
-  const before = timer.currentSeconds;
-  subathon.addSeconds(timer, wheel.lastSpin.seconds);
-  await timer.save();
-  console.log('[wheel] timer', {
-    before,
-    add: wheel.lastSpin.seconds,
-    after: timer.currentSeconds,
-    max: timer.maxSeconds,
-    running: timer.isRunning,
-  });
-  await subathon.emit(req, userId, 'subathon-updated', timer);
+  await addTime(req, userId, wheel.lastSpin.seconds);
   return true;
+};
+
+// Spin dari donasi: antrean di `pending`, diambil sekali saja ($pull atomik)
+const applyPending = async (req, userId, wheelId, spinId) => {
+  const wheel = await Wheel.findOneAndUpdate(
+    { _id: wheelId, userId, 'pending.id': spinId },
+    { $pull: { pending: { id: spinId } } }
+  ); // mengembalikan dokumen sebelum diubah
+  if (!wheel) return false;
+  const spin = wheel.pending.find(p => p.id === spinId);
+  if (wheel.type !== 'time' || !spin.seconds) return false;
+  await addTime(req, userId, spin.seconds);
+  return true;
+};
+
+// Dipanggil webhook pembayaran setelah donasi PAID
+exports.handleDonationPaid = async (req, userId, amount) => {
+  const wheels = await Wheel.find({ userId });
+  const user = await User.findById(userId).select('overlayToken').lean();
+
+  for (const wheel of wheels) {
+    // hasil lama yang tidak pernah diklaim (OBS tertutup)
+    for (const p of wheel.pending.filter(p => Date.now() - p.readyAt.getTime() > STALE_MS)) {
+      await applyPending(req, userId, wheel._id, p.id);
+    }
+
+    const trigger = wheel.triggers.find(t => t.amount === Number(amount));
+    if (!trigger) continue;
+
+    const spins = [];
+    for (let n = 0; n < trigger.spins; n++) {
+      const index = pick(wheel.items, trigger.mode);
+      if (index >= 0) spins.push({ id: crypto.randomUUID(), index, seconds: wheel.items[index].seconds });
+    }
+    if (!spins.length) continue;
+
+    const readyAt = new Date(Date.now() + spinMs(wheel));
+    await Wheel.updateOne(
+      { _id: wheel._id },
+      { $push: { pending: { $each: spins.map(s => ({ id: s.id, seconds: s.seconds, readyAt })) } } }
+    );
+    if (user?.overlayToken) {
+      const channel = ably.channels.get(user.overlayToken);
+      for (const s of spins) await channel.publish('wheel-spin', toPayload(wheel, s.id, s.index));
+    }
+  }
 };
 
 const wrap = (fn) => async (req, res) => {
@@ -141,16 +209,7 @@ exports.spin = wrap(async (req, res) => {
   wheel.lastSpin = { id: spinId, index, seconds: wheel.items[index].seconds, at: new Date(), applied: false };
   await wheel.save();
 
-  const payload = {
-    spinId,
-    wheelId: String(wheel._id),
-    name: wheel.name,
-    type: wheel.type,
-    items: wheel.items.map(i => ({ label: i.label, weight: i.weight })),
-    index,
-    style: wheel.style || {},
-    durationMs: spinMs(wheel),
-  };
+  const payload = toPayload(wheel, spinId, index);
   const user = await User.findById(req.user.id).select('overlayToken').lean();
   if (user?.overlayToken) await ably.channels.get(user.overlayToken).publish('wheel-spin', payload);
   res.json(payload);
@@ -171,11 +230,15 @@ exports.claim = wrap(async (req, res) => {
   if (!user) return res.status(404).json({ message: 'Token tidak valid' });
 
   const wheel = await Wheel.findOne({ _id: String(wheelId), userId: user._id }).lean();
-  if (!wheel || wheel.lastSpin?.id !== spinId) return res.status(404).json({ message: 'Spin tidak ditemukan' });
-  if (Date.now() - new Date(wheel.lastSpin.at).getTime() < spinMs(wheel) - 500) {
-    return res.status(425).json({ message: 'Wheel masih berputar' });
-  }
-  res.json({ applied: await applySpin(req, user._id, wheel._id, spinId) });
+  const queued = wheel?.pending?.find(p => p.id === spinId);
+  const manual = wheel?.lastSpin?.id === spinId;
+  if (!queued && !manual) return res.status(404).json({ message: 'Spin tidak ditemukan' });
+
+  const readyAt = queued ? queued.readyAt.getTime() : wheel.lastSpin.at.getTime() + spinMs(wheel);
+  if (Date.now() < readyAt - 500) return res.status(425).json({ message: 'Wheel masih berputar' });
+
+  const apply = queued ? applyPending : applySpin;
+  res.json({ applied: await apply(req, user._id, wheel._id, spinId) });
 });
 
 // Publik (pakai overlay token): daftar wheel untuk widget OBS
@@ -190,4 +253,37 @@ exports.publicList = wrap(async (req, res) => {
     style: w.style || {},
     items: w.items.map(i => ({ label: i.label, weight: i.weight })),
   })));
+});
+
+// Test donasi ke akun sendiri. Spin tidak disimpan, jadi waktu subathon tidak berubah.
+exports.testDonation = wrap(async (req, res) => {
+  const amount = Math.floor(Number(req.body.amount));
+  if (!(amount >= 1000 && amount <= 10000000)) {
+    return res.status(400).json({ message: 'Nominal Rp 1.000 sampai Rp 10.000.000' });
+  }
+  const user = await User.findById(req.user.id).select('overlayToken').lean();
+  if (!user?.overlayToken) return res.status(400).json({ message: 'Akun belum punya overlay token' });
+
+  const setting = await OverlaySetting.findOne({ userId: req.user.id });
+  await donationQueue.enqueue(user.overlayToken, {
+    donorName: String(req.body.donorName || 'Test Donor').slice(0, 50),
+    message: String(req.body.message || '').slice(0, 200),
+    amount,
+    receivedAt: new Date().toISOString(),
+    soundUrl: setting?.getSoundForAmount?.(amount) || setting?.soundUrl || null,
+    isTestAlert: true,
+  }, getDisplayDuration(amount, setting));
+
+  let spins = 0;
+  const channel = ably.channels.get(user.overlayToken);
+  for (const wheel of await Wheel.find({ userId: req.user.id })) {
+    const trigger = wheel.triggers.find(t => t.amount === amount);
+    for (let n = 0; n < (trigger?.spins || 0); n++) {
+      const index = pick(wheel.items, trigger.mode);
+      if (index < 0) break;
+      await channel.publish('wheel-spin', toPayload(wheel, crypto.randomUUID(), index));
+      spins++;
+    }
+  }
+  res.json({ spins });
 });

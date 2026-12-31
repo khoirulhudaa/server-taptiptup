@@ -15,6 +15,7 @@ router.post('/',            auth, ctrl.create);
 router.put('/:id',          auth, ctrl.update);
 router.delete('/:id',       auth, ctrl.remove);
 router.post('/:id/spin',    auth, ctrl.spin);
+router.post('/test-donation', auth, rateLimitSpin, ctrl.testDonation);
 router.post('/public/:token/claim', ctrl.claim);
 router.post('/public/:token/spin/:id', rateLimitSpin, ctrl.spinPublic);
 

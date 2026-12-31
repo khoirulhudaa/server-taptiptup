@@ -19,6 +19,8 @@ const wheelSchema = new mongoose.Schema({
     at: Date,
     applied: Boolean,
   },
+  triggers: { type: [{ _id: false, amount: Number, spins: Number, mode: String }], default: [] },
+  pending:  { type: [{ _id: false, id: String, seconds: Number, readyAt: Date }], default: [] },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Wheel', wheelSchema);

@@ -11,6 +11,7 @@ const { notifyWithdrawal } = require('../utils/discordWithdrawalNotification');
 const { calculateFee } = require('../config/fee');
 const { checkYouTubeVideo } = require('../utils/checkYoutube');
 const speakeasy = require('speakeasy');
+const wheelCtrl = require('./wheelController');
 const QRCode = require('qrcode');
 const { sendDonationToDiscord } = require('../utils/discordWebhook');
 const { containsLink } = require('../utils/antiLinkServer');   // ← tambah
@@ -602,6 +603,12 @@ exports.handleWebhook = async (req, res) => {
           }
         } catch (subErr) {
           console.error('[Webhook] Subathon error:', subErr.message);
+        }
+
+        try {
+          await wheelCtrl.handleDonationPaid(req, streamer._id, nominalInput);
+        } catch (wheelErr) {
+          console.error('[Webhook] Wheel error:', wheelErr.message);
         }
 
         await discordTask;

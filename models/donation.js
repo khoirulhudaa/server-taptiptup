@@ -154,6 +154,7 @@ const donationSchema = new mongoose.Schema(
     mediaType: { type: String, enum: ['image', 'video', 'youtube', null], default: null },
     soundUrl:  text,
     paymentUrl: String,
+    mdr: num,
     pollVote: {
       pollId:   { type: ObjectId, ref: 'Poll', default: null },
       optionId: text,
