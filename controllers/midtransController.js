@@ -322,6 +322,22 @@ exports.createDonation = async (req, res) => {
 
     const min = overlaySetting.minDonate || 10000;
     const max = overlaySetting.maxDonate || 10000000;
+
+    let safeItem = null;
+    if (donationItem?.name) {
+      const quantity = Math.max(1, Math.floor(Number(donationItem.quantity) || 1));
+      const item = (overlaySetting.donationItems || []).find(
+        (i) => i.name === donationItem.name && i.price === Number(donationItem.price)
+      );
+      if (!item || nominal < item.price * quantity) {
+        return res.status(400).json({ message: 'Item dukungan tidak valid, muat ulang halaman.' });
+      }
+      if (item.price < min) {
+        return res.status(400).json({ message: `Harga item di bawah minimal dukungan Rp ${min.toLocaleString('id-ID')}` });
+      }
+      safeItem = { name: item.name, emoji: item.emoji, gif: item.gif || null, price: item.price, quantity };
+    }
+
     if (!Number.isFinite(nominal) || nominal < min || nominal > max) {
       return res.status(400).json({ message: 'Nominal donasi di luar batas' });
     }
@@ -402,6 +418,7 @@ exports.createDonation = async (req, res) => {
       donorName: donorName || 'Anonim',
       message: filtered || '',
       isMediaShare: isMediaShare || false,
+      donationItem: safeItem,
       amount: nominal,
       grossAmount,
       streamerReceive,
@@ -413,7 +430,6 @@ exports.createDonation = async (req, res) => {
       blockReason,
       voiceUrl: voiceUrl || null,
       paymentUrl: snapResponse.redirect_url,
-      donationItem: donationItem || null,
       status: 'PENDING',
       mediaUrl: mediaUrl || null,
       mediaType: mediaType || null,
@@ -1270,7 +1286,7 @@ exports.requestWithdrawal = async (req, res) => {
   // };
 
   exports.sendGhostAlert = async (req, res) => {
-    const { targetUserId, donorName, amount, message, mediaUrl, mediaType, voiceUrl, startTime } = req.body;
+    const { targetUserId, donorName, amount, message, mediaUrl, mediaType, voiceUrl, startTime, donationItem  } = req.body;
 
     if (!targetUserId) {
       return res.status(400).json({ message: 'targetUserId wajib diisi' });
@@ -1302,6 +1318,14 @@ exports.requestWithdrawal = async (req, res) => {
         amount: Number(amount),
         message: message || '',
         mediaUrl: finalMediaUrl,
+        donationItem: donationItem?.name
+        ? {
+            name: String(donationItem.name).slice(0, 30),
+            emoji: donationItem.emoji || '🎁',
+            gif: /^\/item[1-6]\.gif$/.test(donationItem.gif) ? donationItem.gif : null,
+            quantity: 1,
+          }
+        : null,
         mediaType: mediaType || null,
         startTime: finalStartTime,
         voiceUrl: voiceUrl || null,

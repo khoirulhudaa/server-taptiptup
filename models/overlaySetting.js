@@ -364,6 +364,7 @@ const overlaySettingSchema = new mongoose.Schema(
       id:          { type: String },
       emoji:       { type: String, default: '🎁' },
       name:        { type: String, default: '' },
+      gif: { type: String, default: null },
       price:       { type: Number, default: 10000 },
       description: { type: String, default: '' },
     }],

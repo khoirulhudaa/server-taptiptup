@@ -40,12 +40,12 @@ exports.sendInstantTestAlert = async (req, res) => {
       return res.status(404).json({ message: `Streamer @${targetUsername} tidak ditemukan` });
     }
 
-    // if (String(streamer._id) !== String(req.user.id)) {
-    //   const me = await User.findById(req.user.id).select('role').lean();
-    //   if (me?.role !== 'superAdmin') {
-    //     return res.status(403).json({ message: 'Tidak boleh mengirim test ke streamer lain' });
-    //   }
-    // }
+    if (String(streamer._id) !== String(req.user.id)) {
+      const me = await User.findById(req.user.id).select('role').lean();
+      if (me?.role !== 'superAdmin') {
+        return res.status(403).json({ message: 'Tidak boleh mengirim test ke streamer lain' });
+      }
+    }
 
     if (!streamer.overlayToken) {
       return res.status(400).json({ message: 'Streamer belum memiliki overlay token' });

@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const os = require('os');
 const connectDB = require('./config/database');
 const { initTelegram } = require('./config/telegram');
 const updateAvailableBalance = require('./cron/updateAvailableBalance');
@@ -33,7 +34,7 @@ app.use('/uploads', express.static(path.join(publicPath, 'uploads'), {
   }
 }));
 
-app.use('/temp-uploads', express.static(path.join(__dirname, 'temp-uploads')));
+app.use('/temp-uploads', express.static(path.join(os.tmpdir(), 'temp-uploads')));
 app.use(express.static(publicPath));
 
 // ==================== ROUTES ====================

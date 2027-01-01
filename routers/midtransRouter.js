@@ -340,6 +340,7 @@
         await donationQueue.enqueue(streamer.overlayToken, {
           songData: song,
           donorName: donation.donorName || 'Seseorang',
+          donationItem: donation.donationItem || null,
           amount: donation.amount,
           message: donation.message || '',
           receivedAt: new Date().toISOString(),
@@ -374,6 +375,8 @@
         mediaType:    resolvedMediaType,
         voiceUrl:     donation.voiceUrl || null,
         startTime:    donation.startTime || 0,
+        donationItem: donation.donationItem || null,       
+        donorGifChoice: donation.donorGifChoice || null,   
         receivedAt:   new Date().toISOString(),
         soundUrl:     null,
         isReplay:     true,
@@ -401,12 +404,19 @@
   router.get('/available-balance', authMiddleware, midtransCtrl.getAvailableBalance);
   router.post('/check-available', authMiddleware, midtransCtrl.checkAvailableBalance);
 
-
+  const isTikTokUrl = (value) => {
+    try {
+      const u = new URL(value);
+      return u.protocol === 'https:' && /(^|\.)tiktok\.com$/.test(u.hostname);
+    } catch {
+      return false;
+    }
+  };
 
   // GET /api/tiktok-resolve?url=https://vt.tiktok.com/ZSxHCHVqL/
   router.get('/tiktok-resolve', async (req, res) => {
     const { url } = req.query;
-    if (!url) return res.status(400).json({ error: 'URL required' });
+    if (!isTikTokUrl(url)) return res.status(400).json({ error: 'URL TikTok tidak valid' });
 
     try {
       const response = await fetch(url, {
@@ -443,14 +453,15 @@
 
   router.get('/tiktok-stream', async (req, res) => {
     const { url } = req.query;
-    if (!url) return res.status(400).json({ error: 'URL required' });
+    if (!isTikTokUrl(url)) return res.status(400).json({ error: 'URL TikTok tidak valid' });
 
     try {
       // Step 1: ambil direct CDN URL dulu (cepat, ~1-2 detik)
       const getUrl = spawn('yt-dlp', [
         '--get-url',
         '--no-playlist',
-        '-f', 'mp4',   // format mp4
+        '-f', 'mp4',
+        '--',
         url
       ]);
 

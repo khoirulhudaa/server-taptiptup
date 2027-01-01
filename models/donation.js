@@ -125,7 +125,7 @@ const donationSchema = new mongoose.Schema(
     status:    { type: String, enum: ['PENDING', 'PAID', 'EXPIRED'], default: 'PENDING' },
     donorIp:   text,
     donationItem: {
-      name: String, emoji: String, price: Number,
+      name: String, emoji: String, gif: String, price: Number,
       quantity: { type: Number, default: 1 }, description: String,
     },
     donorGifChoice: text,
