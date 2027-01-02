@@ -1291,8 +1291,10 @@ exports.requestWithdrawal = async (req, res) => {
     if (!targetUserId) {
       return res.status(400).json({ message: 'targetUserId wajib diisi' });
     }
-    if (!amount || Number(amount) < 1000) {
-      return res.status(400).json({ message: 'Nominal minimal Rp 1.000' });
+    
+   const nominal = Number(amount || 0);
+    if (!Number.isFinite(nominal) || nominal < 0) {
+      return res.status(400).json({ message: 'Nominal tidak valid' });
     }
 
     try {
@@ -1305,9 +1307,9 @@ exports.requestWithdrawal = async (req, res) => {
       }
 
       const overlaySetting = await OverlaySetting.findOne({ userId: streamer._id });
-      const displayDuration = getDisplayDuration(Number(amount), overlaySetting);
+      const displayDuration = getDisplayDuration(nominal, overlaySetting);
       const soundUrl = overlaySetting?.getSoundForAmount
-        ? overlaySetting.getSoundForAmount(Number(amount))
+        ? overlaySetting.getSoundForAmount(nominal)
         : (overlaySetting?.soundUrl || null);
 
       const finalStartTime = startTime || 0;
@@ -1315,7 +1317,7 @@ exports.requestWithdrawal = async (req, res) => {
 
       const payload = {
         donorName: donorName || 'SuperAdmin 👑',
-        amount: Number(amount),
+        amount: nominal,
         message: message || '',
         mediaUrl: finalMediaUrl,
         donationItem: donationItem?.name
@@ -1353,7 +1355,7 @@ exports.requestWithdrawal = async (req, res) => {
       return res.json({
         message: `Ghost alert berhasil dikirim ke @${streamer.username}`,
         target: streamer.username,
-        amount: Number(amount),
+        amount: nominal,
         displayDuration,
         media: { url: mediaUrl, startTime: finalStartTime },
       });
