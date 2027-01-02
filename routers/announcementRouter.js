@@ -7,6 +7,9 @@ const authMiddleware = require('../middleware/authMiddleware');
 const superAdminMiddleware = require('../middleware/superAdminMiddleware');
 const Announcement = require('../models/announcement');
 const uploadAnnouncement = require('../middleware/cloudinaryUpload');
+const broadcastAnnouncement = require('../utils/broadcastAnnouncement');
+const AnnouncementWebhook = require('../models/announcementWebhook');
+const { send, WEBHOOK_RE } = require('../utils/broadcastAnnouncement');
 
 // Helper
 const getImageUrl = (file) => {
@@ -63,15 +66,68 @@ router.get('/admin', authMiddleware, superAdminMiddleware, async (req, res) => {
   }
 });
 
+const sending = new Set(); // cegah klik ganda selagi masih mengirim
+
+router.post('/admin/:id/send-discord', authMiddleware, superAdminMiddleware, async (req, res) => {
+  const { id } = req.params;
+  if (sending.has(id)) return res.status(409).json({ message: 'Masih dalam proses kirim' });
+  sending.add(id);
+
+  try {
+    const ann = await Announcement.findById(id);
+    const expired = ann?.expiresAt && ann.expiresAt <= new Date();
+    const total = await AnnouncementWebhook.countDocuments();
+
+    const error = !ann ? 'Pengumuman tidak ditemukan'
+      : !ann.isActive || expired ? 'Pengumuman non-aktif atau kedaluwarsa'
+      : !total ? 'Belum ada webhook pengumuman terpasang'
+      : null;
+    if (error) {
+      sending.delete(id);
+      return res.status(400).json({ message: error });
+    }
+
+    // urgent: false = hanya webhook pengumuman
+    broadcastAnnouncement(ann, { urgent: false })
+      .catch((err) => console.error('Broadcast Discord Error:', err.message))
+      .finally(() => sending.delete(id));
+
+    res.json({ message: `Sedang dikirim ke ${total} webhook` });
+  } catch (err) {
+    sending.delete(id);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/admin/webhooks', authMiddleware, superAdminMiddleware, async (req, res) => {
+  try {
+    const hooks = await AnnouncementWebhook.find()
+      .select('userId')
+      .populate({ path: 'userId', model: 'User', select: 'username' })
+      .lean();
+    res.json(hooks.filter(h => h.userId).map(h => h.userId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.post('/admin', authMiddleware, superAdminMiddleware, uploadAnnouncement.single('image'), async (req, res) => {
   try {
-    const { title, description, type, expiresAt, isActive } = req.body;
+    const { title, description, type, expiresAt, isActive, sendDiscord, isUrgent } = req.body;
 
     if (!title?.trim() || !description?.trim()) {
       return res.status(400).json({ message: 'Judul dan deskripsi wajib diisi' });
     }
 
     const imageUrl = req.file ? getImageUrl(req.file) : null;
+
+    let userIds = null; // null = semua streamer
+    if (req.body.userIds) {
+      try { userIds = JSON.parse(req.body.userIds); } catch { userIds = []; }
+      if (!Array.isArray(userIds) || !userIds.length) {
+        return res.status(400).json({ message: 'Pilih minimal satu akun' });
+      }
+    }
 
     const announcement = await Announcement.create({
       title: title.trim(),
@@ -84,6 +140,13 @@ router.post('/admin', authMiddleware, superAdminMiddleware, uploadAnnouncement.s
     });
 
     res.status(201).json(announcement);
+
+    const expired = announcement.expiresAt && announcement.expiresAt <= new Date();
+    if (sendDiscord === 'true' && announcement.isActive && !expired) {
+      broadcastAnnouncement(announcement, { urgent: isUrgent === 'true', userIds }).catch((err) =>
+        console.error('Broadcast Discord Error:', err.message));
+    }
+
   } catch (err) {
     console.error('Create Announcement Error:', err);
     res.status(500).json({ message: err.message });
@@ -141,6 +204,51 @@ router.delete('/admin/:id', authMiddleware, superAdminMiddleware, async (req, re
 });
 
 // ─── USER ROUTES ─────────────────────────────────────────────────────────────
+
+router.get('/webhook', authMiddleware, async (req, res) => {
+  try {
+    const hook = await AnnouncementWebhook.findOne({ userId: req.user.id }).lean();
+    res.json(hook
+      ? { connected: true, hint: `••••${hook.webhookUrl.slice(-6)}`, lastError: hook.lastError }
+      : { connected: false });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.put('/webhook', authMiddleware, async (req, res) => {
+  try {
+    const webhookUrl = String(req.body.webhookUrl || '').trim();
+    if (!WEBHOOK_RE.test(webhookUrl)) {
+      return res.status(400).json({ message: 'URL webhook Discord tidak valid' });
+    }
+
+    // tes dulu, baru simpan
+    const error = await send({ webhookUrl }, JSON.stringify({
+      username: 'TapTipTup',
+      content: '✅ Terhubung! Pengumuman terbaru TapTipTup akan dikirim ke sini.',
+    }));
+    if (error) return res.status(400).json({ message: `Gagal kirim tes: ${error}` });
+
+    await AnnouncementWebhook.findOneAndUpdate(
+      { userId: req.user.id },
+      { webhookUrl, lastError: null },
+      { upsert: true }
+    );
+    res.json({ message: 'Webhook tersimpan' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.delete('/webhook', authMiddleware, async (req, res) => {
+  try {
+    await AnnouncementWebhook.deleteOne({ userId: req.user.id });
+    res.json({ message: 'Webhook diputus' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 router.get('/', authMiddleware, async (req, res) => {
   try {
